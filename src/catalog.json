@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "distros": [
+    {
+      "id": "ubuntu",
+      "name": "Ubuntu",
+      "version": "26.04",
+      "rootfsVersion": "1",
+      "downloadUrl": "https://github.com/titenq/liwd/releases/download/v0.2.0/liwd-rootfs-ubuntu-26.04.tar.gz",
+      "sizeBytes": 1566125629,
+      "sha256": "ef61eee6ca75cde208d2816e5199560ebecc6f2581b7ba19e69f7639e18bf6d0",
+      "architecture": "x86_64"
+    }
+  ]
+}

@@ -38,6 +38,8 @@ import {
   supportedLanguages,
   type SupportedLanguage,
 } from "./i18n";
+import { distroCards } from "./distroCards";
+import type { DistroId } from "./distros";
 import liwdMascot from "./assets/liwd-mascot.png";
 import "./App.css";
 
@@ -180,6 +182,9 @@ function App() {
   const [confirmingUninstall, setConfirmingUninstall] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [appVersion, setAppVersion] = useState("0.1.0");
+  const [selectedDistroId, setSelectedDistroId] =
+    useState<DistroId>("ubuntu");
+  const [distroChosen, setDistroChosen] = useState(false);
 
   const check = useCallback(async () => {
     setLoading(true);
@@ -503,7 +508,88 @@ function App() {
           </div>
       </nav>
 
-      {desktopRunning ? (
+      {!desktopRunning && !isReady && !distroChosen ? (
+        <main className="app-main distro-picker">
+          <section className="brand-panel" aria-label="LiWD">
+            <div className="mascot-frame">
+              <img alt="LiWD" className="mascot" src={liwdMascot} />
+            </div>
+            <p className="brand-name">LiWD</p>
+            <p className="brand-subtitle">Linux in Windows Desktop</p>
+            <p className="brand-tagline">Run Linux in Windows</p>
+          </section>
+
+          <section className="content-panel">
+            <div className="content-header">
+              <div>
+                <h1>
+{t("chooseDistro")}
+                </h1>
+                <p>
+{t("chooseDistroDetail")}
+                </p>
+              </div>
+              <div
+                aria-label={t("language")}
+                className="language-picker"
+                role="group"
+              >
+                {supportedLanguages.map((language) => (
+                  <button
+                    aria-label={language.label}
+                    aria-pressed={i18n.language === language.code}
+                    className={
+                      i18n.language === language.code
+                        ? "language-button selected"
+                        : "language-button"
+                    }
+                    key={language.code}
+                    onClick={() => {
+                      saveLanguage(language.code);
+                      void i18n.changeLanguage(language.code);
+                    }}
+                    title={language.label}
+                    type="button"
+                  >
+                    <Flag code={language.code} />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="distro-grid" role="group">
+              {distroCards.map((card) => (
+                <button
+                  aria-pressed={selectedDistroId === card.id}
+                  className={
+                    selectedDistroId === card.id
+                      ? "distro-card selected"
+                      : "distro-card"
+                  }
+                  disabled={!card.available}
+                  key={card.id}
+                  onClick={() => setSelectedDistroId(card.id)}
+                  type="button"
+                >
+                  <img alt="" className="distro-logo" src={card.logo} />
+                  <strong>{card.name}</strong>
+                  <span>{card.version}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="single-action">
+              <button
+                className="primary-button"
+                onClick={() => setDistroChosen(true)}
+                type="button"
+              >
+                {t("continue")}
+              </button>
+            </div>
+          </section>
+        </main>
+      ) : desktopRunning ? (
         <main className="desktop-view">
           <section className="desktop-frame">
           </section>
