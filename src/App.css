@@ -1,0 +1,569 @@
+/* LiWD app shell. Dark terminal theme based on the approved screen. */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono/JetBrainsMono-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color: #e6edf3;
+  background: #0d1117;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(47, 128, 237, 0.16), transparent 34rem),
+    radial-gradient(circle at 92% 96%, rgba(63, 232, 122, 0.1), transparent 30rem),
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    #0d1117;
+  background-size: auto, auto, 48px 48px, 48px 48px, auto;
+}
+
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled, input:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.app-menu {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  flex: 0 0 44px;
+  gap: 4px;
+  padding: 0 14px;
+  border-bottom: 1px solid #263242;
+  background: rgba(16, 21, 29, 0.96);
+  user-select: none;
+}
+
+.menu-wrap { position: relative; }
+
+.menu-button {
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: #aeb9c6;
+  background: transparent;
+  font-size: 0.7rem;
+}
+
+.menu-button:hover, .menu-button[aria-expanded="true"] {
+  color: #e6edf3;
+  background: #1b222d;
+}
+
+.menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(320px, calc(100vw - 28px));
+  padding: 10px;
+  border: 1px solid #303d4d;
+  border-radius: 14px;
+  background: #161b22;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+}
+
+.menu-panel p {
+  margin: 4px 8px 12px;
+  color: #8b98a5;
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.menu-panel .about-version {
+  color: #e6edf3;
+  font-weight: 700;
+}
+
+.menu-action {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #e6edf3;
+  background: transparent;
+  text-align: left;
+  font-size: 0.7rem;
+}
+
+.menu-action:hover:not(:disabled) {
+  border-color: #303d4d;
+  background: #1b222d;
+}
+
+.menu-action.danger { color: #ff8a8a; }
+.menu-confirm { display: grid; gap: 8px; }
+
+.app-main {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.82fr) minmax(440px, 1.18fr);
+  gap: clamp(14px, 1.6vw, 24px);
+  flex: 1;
+  min-height: 0;
+  padding: clamp(12px, 1.6vw, 22px);
+}
+
+.brand-panel, .content-panel {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #303d4d;
+  border-radius: 24px;
+  background: rgba(22, 27, 34, 0.94);
+}
+
+.brand-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: clamp(14px, 2vw, 28px);
+  background: rgba(13, 17, 23, 0.94);
+  text-align: center;
+}
+
+.mascot-frame {
+  display: grid;
+  place-items: center;
+  width: min(100%, 620px);
+  min-height: 0;
+}
+
+.mascot {
+  display: block;
+  width: 100%;
+  max-height: min(42dvh, 460px);
+  object-fit: contain;
+}
+
+.brand-name {
+  margin: clamp(4px, 1vh, 12px) 0 0;
+  color: #3fe87a;
+  font-size: clamp(2.6rem, 5vw, 4.6rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.06em;
+}
+
+.brand-subtitle {
+  margin: 8px 0 0;
+  font-size: clamp(0.95rem, 1.45vw, 1.25rem);
+}
+
+.brand-tagline {
+  margin: clamp(10px, 2vh, 20px) 0 0;
+  color: #8b98a5;
+  font-size: 0.95rem;
+}
+
+.brand-distro {
+  margin: clamp(14px, 3vh, 32px) 0 0;
+  font-size: 0.95rem;
+}
+
+.content-panel {
+  overflow: hidden;
+  padding: clamp(18px, 2.6vw, 38px);
+}
+
+.content-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.content-header h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 2.2vw, 1.95rem);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+
+.content-header p {
+  margin: 7px 0 0;
+  color: #8b98a5;
+  font-size: clamp(0.78rem, 0.92vw, 0.88rem);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.language-picker {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.language-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid #303d4d;
+  border-radius: 50%;
+  background: #0d1117;
+}
+
+.language-button:hover { border-color: #8b98a5; }
+.language-button.selected {
+  border-color: #3fe87a;
+  box-shadow: 0 0 0 3px rgba(63, 232, 122, 0.16);
+}
+.language-button svg { display: block; width: 100%; height: 100%; }
+
+.status-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: clamp(16px, 2.6vh, 24px) 0;
+  padding: 14px 18px;
+  border: 1px solid #235f40;
+  border-radius: 18px;
+  background: #122a20;
+}
+
+.status-dot {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #3fe87a;
+}
+
+.status-card strong { color: #3fe87a; font-size: 1rem; }
+.status-card span:last-child {
+  margin-left: auto;
+  color: #aeb9c6;
+  text-align: right;
+}
+.status-card.attention { border-color: #6b5425; background: #2b2414; }
+.status-card.attention .status-dot { background: #ffb454; }
+.status-card.attention strong { color: #ffb454; }
+.status-card.blocked { border-color: #71343a; background: #2d171b; }
+.status-card.blocked .status-dot { background: #ff6b6b; }
+.status-card.blocked strong { color: #ff8a8a; }
+
+.alert {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #71343a;
+  border-radius: 14px;
+  color: #ffb3b3;
+  background: #2d171b;
+  line-height: 1.55;
+}
+
+.form-grid { display: grid; gap: 14px; }
+.field { display: grid; gap: 6px; font-size: 0.95rem; font-weight: 700; }
+.field input {
+  width: 100%;
+  padding: 13px 16px;
+  border: 1px solid #303d4d;
+  border-radius: 14px;
+  outline: none;
+  color: #e6edf3;
+  background: #0d1117;
+  font-weight: 400;
+}
+.field input::placeholder { color: #697786; }
+.field input:focus {
+  border-color: #3fe87a;
+  box-shadow: 0 0 0 3px rgba(63, 232, 122, 0.14);
+}
+.password-input-wrap {
+  position: relative;
+  display: block;
+}
+.password-input-wrap input { padding-right: 52px; }
+.password-visibility-button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 10px;
+  color: #8b98a5;
+  background: transparent;
+  cursor: pointer;
+}
+.password-visibility-button:hover:not(:disabled) {
+  color: #3fe87a;
+  background: rgba(63, 232, 122, 0.1);
+}
+.password-visibility-button:focus-visible {
+  outline: 2px solid #3fe87a;
+  outline-offset: 1px;
+}
+.password-visibility-button svg {
+  width: 22px;
+  height: 22px;
+}
+
+.help-text {
+  margin: 0;
+  color: #8b98a5;
+  font-size: 0.82rem;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.action-row, .single-action {
+  display: grid;
+  gap: 12px;
+}
+.action-row {
+  grid-template-columns: 1.35fr 1fr;
+  margin-top: 2px;
+}
+.single-action {
+  grid-template-columns: 1fr;
+  margin-top: 2px;
+}
+
+.primary-button, .secondary-button, .danger-button {
+  min-height: 50px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  font-weight: 700;
+}
+.primary-button {
+  border: 1px solid #3fe87a;
+  color: #071f12;
+  background: #3fe87a;
+}
+.primary-button:hover:not(:disabled) { background: #63f294; }
+.progress-button {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.progress-button:disabled {
+  opacity: 1;
+  cursor: progress;
+  color: #e6edf3;
+  background: #1b222d;
+}
+.progress-button::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--install-percent, 0%);
+  content: "";
+  background: linear-gradient(
+    90deg,
+    rgba(63, 232, 122, 0.35),
+    rgba(63, 232, 122, 0.72)
+  );
+  transition: width 0.3s linear;
+}
+.progress-button span {
+  position: relative;
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-button::before {
+    transition: none;
+  }
+}
+.secondary-button {
+  border: 1px solid #303d4d;
+  color: #e6edf3;
+  background: #1b222d;
+}
+.secondary-button:hover:not(:disabled) {
+  border-color: #52657a;
+  background: #222c39;
+}
+.danger-button {
+  border: 1px solid #71343a;
+  color: #ffb3b3;
+  background: #2d171b;
+}
+
+.desktop-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 14px;
+  padding: 18px;
+}
+.desktop-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #303d4d;
+  border-radius: 18px;
+  background: #000;
+}
+.desktop-frame > div { height: 100%; }
+.desktop-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.desktop-toolbar p { margin: 0; color: #8b98a5; }
+
+@media (max-width: 980px) {
+  body { overflow: auto; }
+  .app-shell { height: auto; min-height: 100dvh; }
+  .app-main { grid-template-columns: 1fr; }
+  .brand-panel { padding: 24px; }
+  .mascot { max-height: 42dvh; }
+  .content-panel { overflow: visible; }
+}
+
+@media (max-width: 640px) {
+  .app-main { padding: 14px; }
+  .content-header, .desktop-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .content-header p { white-space: normal; }
+  .language-picker { padding-top: 0; }
+  .action-row, .single-action { grid-template-columns: 1fr; }
+  .status-card { align-items: flex-start; }
+}
+
+@media (max-height: 760px) {
+  .app-menu { flex-basis: 38px; }
+  .app-main { gap: 12px; padding: 12px; }
+  .brand-panel { padding: 14px; }
+  .mascot { max-height: 34dvh; }
+  .brand-name { font-size: 2.35rem; }
+  .brand-subtitle { font-size: 0.95rem; }
+  .brand-tagline, .brand-distro { margin-top: 10px; font-size: 0.88rem; }
+  .content-panel { padding: 18px 22px; }
+  .content-header h1 { font-size: 1.3rem; }
+  .content-header p { font-size: 0.8rem; }
+  .language-button { width: 34px; height: 34px; }
+  .status-card { margin: 12px 0; padding: 10px 14px; }
+  .form-grid { gap: 11px; }
+  .field { gap: 5px; font-size: 0.9rem; }
+  .field input { padding: 10px 13px; }
+  .password-input-wrap input { padding-right: 48px; }
+  .password-visibility-button { width: 34px; height: 34px; }
+  .help-text { font-size: 0.82rem; }
+  .primary-button, .secondary-button, .danger-button {
+    min-height: 44px;
+    padding: 9px 14px;
+  }
+}
+
+
+/* Visible feedback while the desktop starts, in the same style as
+   the install progress button. */
+.primary-button.starting-button:disabled {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  cursor: progress;
+  color: #e6edf3;
+  background: #1b222d;
+}
+.primary-button.starting-button:disabled::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  content: "";
+  z-index: -1;
+  background: linear-gradient(
+    90deg,
+    rgba(63, 232, 122, 0.35),
+    rgba(63, 232, 122, 0.72)
+  );
+  animation: liwd-starting 1.2s ease-in-out infinite;
+}
+@keyframes liwd-starting {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary-button.starting-button:disabled::before { animation: none; }
+}
+
+
+/* Uninstall confirmation text in white, not gray. */
+.menu-confirm p {
+  color: #ffffff;
+}
+
+/* Same sliding feedback while checking WSL at startup. */
+.status-card.checking {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.status-card.checking::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  content: "";
+  z-index: -1;
+  background: linear-gradient(
+    90deg,
+    rgba(63, 232, 122, 0.18),
+    rgba(63, 232, 122, 0.4)
+  );
+  animation: liwd-starting 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-card.checking::before { animation: none; }
+}

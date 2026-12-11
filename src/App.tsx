@@ -1,0 +1,792 @@
+// LiWD | welcome, setup, and desktop screen.
+//
+// Shows the system assessment returned by the Rust backend. LiWD installs
+// what is missing, creates the Linux user during registration, and embeds
+// the desktop in this window through IronRDP when it is ready.
+
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { listen } from "@tauri-apps/api/event";
+import { useTranslation } from "react-i18next";
+import {
+  assessWsl,
+  convertDistroToV2,
+  importDistro,
+  installWsl2,
+  onInstallProgress,
+  setDefaultVersion2,
+  uninstallDistro,
+  windowsLanguages,
+  type NextAction,
+  type WslAssessment,
+} from "./wsl";
+import {
+  startDesktop,
+  stopDesktop,
+  type DesktopConnection,
+} from "./desktop";
+import {
+  hasSavedLanguage,
+  languageForSystemLanguages,
+  saveLanguage,
+  supportedLanguages,
+  type SupportedLanguage,
+} from "./i18n";
+import liwdMascot from "./assets/liwd-mascot.png";
+import "./App.css";
+
+const USERNAME_STORAGE_KEY = "liwd-username";
+
+function loadUsername(): string {
+  try {
+    return window.localStorage.getItem(USERNAME_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function clearUsername() {
+  try {
+    window.localStorage.removeItem(USERNAME_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+const RESERVED_USERNAMES = new Set([
+  "root",
+  "liwduser",
+  "nobody",
+  "daemon",
+  "systemd-network",
+]);
+
+const DETAIL_KEYS: Record<NextAction, string> = {
+  Ready: "detailReady",
+  ImportDistro: "detailImportDistro",
+  ConvertDistroToV2: "detailConvertDistroToV2",
+  SetDefaultVersion2: "detailSetDefaultVersion2",
+  InstallWsl2Elevated: "detailInstallWsl2Elevated",
+  RebootToFinishWslInstall: "detailRebootToFinishWslInstall",
+  BlockedVirtualization: "detailBlockedVirtualization",
+};
+
+type ValidationErrorKey =
+  | "validationUsername"
+  | "validationReserved"
+  | "validationPasswordLength"
+  | "validationPasswordMismatch";
+
+type OpenMenu = "configurations" | "about" | null;
+
+function validateSetup(
+  username: string,
+  password: string,
+  confirmPassword: string,
+): ValidationErrorKey | null {
+  if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(username)) {
+    return "validationUsername";
+  }
+  if (RESERVED_USERNAMES.has(username)) {
+    return "validationReserved";
+  }
+  if (password.length < 8 || password.length > 32) {
+    return "validationPasswordLength";
+  }
+  if (password !== confirmPassword) {
+    return "validationPasswordMismatch";
+  }
+  return null;
+}
+
+function Flag({ code }: { code: SupportedLanguage }) {
+  if (code === "pt-BR") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 48 48">
+        <rect width="48" height="48" fill="#009739" />
+        <polygon points="24,5 43,24 24,43 5,24" fill="#fedd00" />
+        <circle cx="24" cy="24" r="9" fill="#012169" />
+      </svg>
+    );
+  }
+
+  if (code === "es") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 48 48">
+        <rect width="48" height="48" fill="#aa151b" />
+        <rect y="12" width="48" height="24" fill="#f1bf00" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg aria-hidden="true" viewBox="0 0 48 48">
+      <rect width="48" height="48" fill="#ffffff" />
+      {[0, 8, 16, 24, 32, 40].map((y) => (
+        <rect key={y} y={y} width="48" height="4" fill="#b22234" />
+      ))}
+      <rect width="24" height="24" fill="#3c3b6e" />
+      {[6, 12, 18].map((y) =>
+        [5, 11, 17].map((x) => (
+          <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" fill="#ffffff" />
+        )),
+      )}
+    </svg>
+  );
+}
+
+function EyeIcon({ visible }: { visible: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+    >
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+      {!visible && <path d="M4 4l16 16" />}
+    </svg>
+  );
+}
+
+function App() {
+  const { t, i18n } = useTranslation();
+  const [assessment, setAssessment] = useState<WslAssessment | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [installing, setInstalling] = useState(false);
+  const [username, setUsername] = useState(loadUsername);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [installPercent, setInstallPercent] = useState<number | null>(null);
+  const [repairing, setRepairing] = useState(false);
+  const [desktopRunning, setDesktopRunning] = useState(false);
+  const [, setConnection] = useState<DesktopConnection | null>(null);
+  const [startingDesktop, setStartingDesktop] = useState(false);
+  const [stoppingDesktop, setStoppingDesktop] = useState(false);
+  const [uninstalling, setUninstalling] = useState(false);
+  const [confirmingUninstall, setConfirmingUninstall] = useState(false);
+  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const [appVersion, setAppVersion] = useState("0.1.0");
+
+  const check = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setAssessment(await assessWsl());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void check();
+  }, [check]);
+
+  useEffect(() => {
+    if (hasSavedLanguage()) {
+      return;
+    }
+
+    void windowsLanguages()
+      .then((languages) => {
+        if (languages.length > 0) {
+          void i18n.changeLanguage(languageForSystemLanguages(languages));
+        }
+      })
+      .catch(() => {
+        // Keep the language selected from the WebView as a fallback.
+      });
+  }, [i18n]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen("desktop-disconnected", () => {
+      setDesktopRunning(false);
+      setConnection(null);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten?.();
+  }, []);
+
+  useEffect(() => {
+    void getVersion()
+      .then(setAppVersion)
+      .catch(() => {
+        // Keep the fallback version shown in About.
+      });
+  }, []);
+
+  const install = useCallback(async () => {
+    setInstalling(true);
+    setError(null);
+    try {
+      await installWsl2();
+      await check();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstalling(false);
+    }
+  }, [check]);
+
+  const setup = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+
+      const validationError = validateSetup(
+        username,
+        password,
+        confirmPassword,
+      );
+      if (validationError) {
+        setError(t(validationError));
+        return;
+      }
+
+      setImporting(true);
+      setInstallPercent(0);
+      setError(null);
+      let stopListening: (() => void) | undefined;
+      try {
+        try {
+          stopListening = await onInstallProgress((progress) => {
+            setInstallPercent(progress.percent);
+          });
+        } catch {
+          // Progress is feedback only. A listener failure must not
+          // block the installation itself.
+        }
+        const language =
+          supportedLanguages.find((item) => item.code === i18n.language)
+            ?.code ?? "en";
+        await importDistro(username, password, language);
+        setPassword("");
+        setConfirmPassword("");
+        setShowPassword(false);
+        await check();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        stopListening?.();
+        setInstallPercent(null);
+        setImporting(false);
+      }
+    },
+    [check, confirmPassword, password, t, username],
+  );
+
+  const repair = useCallback(
+    async (action: () => Promise<void>) => {
+      setRepairing(true);
+      setError(null);
+      try {
+        await action();
+        await check();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setRepairing(false);
+      }
+    },
+    [check],
+  );
+
+  const start = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+
+      setStartingDesktop(true);
+      setError(null);
+      try {
+        setConnection(await startDesktop("", ""));
+        setDesktopRunning(true);
+        setOpenMenu(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setStartingDesktop(false);
+      }
+    },
+    [],
+  );
+
+  const stop = useCallback(async () => {
+    setStoppingDesktop(true);
+    setError(null);
+    try {
+      await stopDesktop();
+      setDesktopRunning(false);
+      setConnection(null);
+      setPassword("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setStoppingDesktop(false);
+    }
+  }, []);
+
+  const uninstall = useCallback(async () => {
+    setUninstalling(true);
+    setError(null);
+    try {
+      await uninstallDistro();
+      clearUsername();
+      setUsername("");
+      setConfirmingUninstall(false);
+      setPassword("");
+      setOpenMenu(null);
+      await check();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUninstalling(false);
+    }
+  }, [check]);
+
+  const busy =
+    loading ||
+    installing ||
+    importing ||
+    repairing ||
+    startingDesktop ||
+    stoppingDesktop ||
+    uninstalling ||
+    desktopRunning;
+
+  const nextAction = assessment?.nextAction;
+  const isReady = nextAction === "Ready";
+  const isBlocked = nextAction === "BlockedVirtualization";
+  const needsAttention =
+    nextAction === "ConvertDistroToV2" ||
+    nextAction === "SetDefaultVersion2" ||
+    nextAction === "RebootToFinishWslInstall" ||
+    nextAction === "InstallWsl2Elevated";
+
+  const heading = isReady
+    ? t("startDesktopTitle")
+    : nextAction === "ImportDistro"
+      ? t("createUser")
+      : t("setupTitle", { defaultValue: "Set up LiWD" });
+
+  const subheading = isReady
+    ? t("ubuntuReady", { defaultValue: "Ubuntu 26.04 is ready." })
+    : loading
+      ? t("checkingWsl")
+      : assessment
+        ? t(DETAIL_KEYS[assessment.nextAction])
+        : t("checkingWsl");
+
+  const statusLabel = loading
+    ? t("checking", { defaultValue: "Checking" })
+    : isReady
+      ? t("ready", { defaultValue: "Ready" })
+      : isBlocked
+        ? t("blocked", { defaultValue: "Blocked" })
+        : needsAttention
+          ? t("attention", { defaultValue: "Attention" })
+          : t("setup", { defaultValue: "Setup" });
+
+  const statusClass = loading
+    ? "status-card checking"
+    : isBlocked
+      ? "status-card blocked"
+      : needsAttention
+        ? "status-card attention"
+        : "status-card";
+
+  const toggleMenu = (menu: Exclude<OpenMenu, null>) => {
+    setOpenMenu((current) => (current === menu ? null : menu));
+    if (menu !== "configurations") {
+      setConfirmingUninstall(false);
+    }
+  };
+
+  return (
+    <div className="app-shell">
+      <nav className="app-menu" aria-label="LiWD">
+          <div className="menu-wrap">
+            <button
+              aria-expanded={openMenu === "configurations"}
+              className="menu-button"
+              onClick={() => toggleMenu("configurations")}
+              type="button"
+            >
+              {t("configurations", { defaultValue: "Configurations" })}
+            </button>
+            {openMenu === "configurations" && (
+              <div className="menu-panel">
+                {isReady && !desktopRunning ? (
+                  confirmingUninstall ? (
+                    <div className="menu-confirm">
+                      <p>{t("uninstallWarning")}</p>
+                      <button
+                        className="menu-action danger"
+                        disabled={uninstalling}
+                        onClick={() => void uninstall()}
+                        type="button"
+                      >
+                        {uninstalling
+                          ? t("uninstalling")
+                          : t("confirmUninstall")}
+                      </button>
+                      <button
+                        className="menu-action"
+                        disabled={uninstalling}
+                        onClick={() => setConfirmingUninstall(false)}
+                        type="button"
+                      >
+                        {t("cancel")}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      className="menu-action danger"
+                      disabled={busy}
+                      onClick={() => setConfirmingUninstall(true)}
+                      type="button"
+                    >
+                      {t("uninstall")}
+                    </button>
+                  )
+                ) : (
+                  <p>
+                    {t("configurationsUnavailable", {
+                      defaultValue:
+                        "Configurations will be available after setup.",
+                    })}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="menu-wrap">
+            <button
+              aria-expanded={openMenu === "about"}
+              className="menu-button"
+              onClick={() => toggleMenu("about")}
+              type="button"
+            >
+              {t("about", { defaultValue: "About" })}
+            </button>
+            {openMenu === "about" && (
+              <div className="menu-panel">
+                <p>
+                  <strong>LiWD | Linux in Windows Desktop</strong>
+                </p>
+                <p>
+                  {t("aboutText", {
+                    defaultValue:
+                      "Run a complete Linux desktop inside Windows, without setting up a conventional virtual machine.",
+                  })}
+                </p>
+                <p className="about-version">Version {appVersion}</p>
+                <p>Ubuntu 26.04</p>
+              </div>
+            )}
+          </div>
+      </nav>
+
+      {desktopRunning ? (
+        <main className="desktop-view">
+          <section className="desktop-frame">
+          </section>
+          <div className="desktop-toolbar">
+            <p>Ubuntu 26.04</p>
+            <button
+              className="secondary-button"
+              disabled={stoppingDesktop}
+              onClick={() => void stop()}
+              type="button"
+            >
+              {stoppingDesktop ? t("stoppingDesktop") : t("stopDesktop")}
+            </button>
+          </div>
+        </main>
+      ) : (
+        <main className="app-main">
+          <section className="brand-panel" aria-label="LiWD">
+            <div className="mascot-frame">
+              <img alt="LiWD" className="mascot" src={liwdMascot} />
+            </div>
+            <p className="brand-name">LiWD</p>
+            <p className="brand-subtitle">Linux in Windows Desktop</p>
+            <p className="brand-tagline">Run Linux in Windows</p>
+            <p className="brand-distro">Ubuntu 26.04</p>
+          </section>
+
+          <section className="content-panel">
+            <div className="content-header">
+              <div>
+                <h1>{heading}</h1>
+                <p>{subheading}</p>
+              </div>
+
+              <div
+                aria-label={t("language")}
+                className="language-picker"
+                role="group"
+              >
+                {supportedLanguages.map((language) => (
+                  <button
+                    aria-label={language.label}
+                    aria-pressed={i18n.language === language.code}
+                    className={
+                      i18n.language === language.code
+                        ? "language-button selected"
+                        : "language-button"
+                    }
+                    key={language.code}
+                    onClick={() => {
+                      saveLanguage(language.code);
+                      void i18n.changeLanguage(language.code);
+                    }}
+                    title={language.label}
+                    type="button"
+                  >
+                    <Flag code={language.code} />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className={statusClass}>
+              <span className="status-dot" />
+              <strong>{statusLabel}</strong>
+              <span>Ubuntu 26.04</span>
+            </div>
+
+            {error && (
+              <p className="alert" role="alert">
+                {error}
+              </p>
+            )}
+
+            {nextAction === "ImportDistro" && (
+              <form
+                className="form-grid"
+                onSubmit={(event) => void setup(event)}
+              >
+                <label className="field">
+                  {t("username")}
+                  <input
+                    autoComplete="username"
+                    disabled={importing}
+                    onChange={(event) => setUsername(event.target.value)}
+                    maxLength={32}
+                    placeholder="username"
+                    required
+                    value={username}
+                  />
+                  <span className="help-text">{t("usernameHint")}</span>
+                </label>
+
+                <label className="field">
+                  {t("password")}
+                  <span className="password-input-wrap">
+                    <input
+                      autoComplete="new-password"
+                      disabled={importing}
+                      maxLength={32}
+                      minLength={8}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="password"
+                      required
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                    />
+                    <button
+                      aria-label={t(
+                        showPassword ? "hidePassword" : "showPassword",
+                      )}
+                      aria-pressed={showPassword}
+                      className="password-visibility-button"
+                      disabled={importing}
+                      onClick={() => setShowPassword((visible) => !visible)}
+                      type="button"
+                    >
+                      <EyeIcon visible={showPassword} />
+                    </button>
+                  </span>
+                  <span className="help-text">{t("passwordHint")}</span>
+                </label>
+
+                <label className="field">
+                  {t("confirmPassword")}
+                  <input
+                    autoComplete="new-password"
+                    disabled={importing}
+                    maxLength={32}
+                    minLength={8}
+                    onChange={(event) =>
+                      setConfirmPassword(event.target.value)
+                    }
+                    placeholder="password"
+                    required
+                    type={showPassword ? "text" : "password"}
+                    value={confirmPassword}
+                  />
+                </label>
+
+                <p className="help-text">{t("desktopPasswordNote")}</p>
+
+                <div className="single-action">
+                  <button
+                    aria-busy={importing}
+                    className={
+                      importing
+                        ? "primary-button progress-button"
+                        : "primary-button"
+                    }
+                    disabled={busy}
+                    style={
+                      importing
+                        ? ({
+                            "--install-percent": `${installPercent ?? 0}%`,
+                          } as CSSProperties)
+                        : undefined
+                    }
+                    type="submit"
+                  >
+                    <span>
+                      {importing
+                        ? `${t("installingLinux")} ${installPercent ?? 0}%`
+                        : t("installLinux")}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {isReady && (
+              <form
+                className="form-grid"
+                onSubmit={(event) => void start(event)}
+              >
+                <p className="help-text">{t("windowsFilesHelp")}</p>
+
+                <div className="single-action">
+                  <button
+                    className={
+                      startingDesktop
+                        ? "primary-button starting-button"
+                        : "primary-button"
+                    }
+                    disabled={busy}
+                    type="submit"
+                  >
+                    {startingDesktop
+                      ? t("startingDesktop")
+                      : `▶  ${t("startDesktop")}`}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {nextAction === "ConvertDistroToV2" && (
+              <div className="single-action">
+                <button
+                  className="primary-button"
+                  disabled={busy}
+                  onClick={() => void repair(convertDistroToV2)}
+                  type="button"
+                >
+                  {repairing ? t("converting") : t("convert")}
+                </button>
+                <button
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => void check()}
+                  type="button"
+                >
+                  {t("checkAgain")}
+                </button>
+              </div>
+            )}
+
+            {nextAction === "SetDefaultVersion2" && (
+              <div className="single-action">
+                <button
+                  className="primary-button"
+                  disabled={busy}
+                  onClick={() => void repair(setDefaultVersion2)}
+                  type="button"
+                >
+                  {repairing ? t("updatingWsl") : t("useWsl2Default")}
+                </button>
+                <button
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => void check()}
+                  type="button"
+                >
+                  {t("checkAgain")}
+                </button>
+              </div>
+            )}
+
+            {nextAction === "InstallWsl2Elevated" && (
+              <div className="single-action">
+                <button
+                  className="primary-button"
+                  disabled={busy}
+                  onClick={() => void install()}
+                  type="button"
+                >
+                  {installing ? t("installingWsl2") : t("installWsl2")}
+                </button>
+                <button
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => void check()}
+                  type="button"
+                >
+                  {t("checkAgain")}
+                </button>
+              </div>
+            )}
+
+            {(nextAction === "RebootToFinishWslInstall" ||
+              nextAction === "BlockedVirtualization") && (
+              <>
+                <p className="help-text">
+                  {nextAction === "RebootToFinishWslInstall"
+                    ? t("reboot")
+                    : t("blockedVirtualization")}
+                </p>
+                <div className="single-action">
+                  <button
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() => void check()}
+                    type="button"
+                  >
+                    {t("checkAgain")}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        </main>
+      )}
+    </div>
+  );
+}
+
+export default App;
