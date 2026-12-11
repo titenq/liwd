@@ -201,9 +201,10 @@ liwd/
 
 - A clean test on a machine without WSL 2 still has to be completed,
   including the UAC prompt, reboot, and setup resuming afterwards.
-- Uninstalling from Windows Programs does not remove the LiWD WSL
-  distribution yet. Uninstalling from inside LiWD removes the Linux
-  system and its files.
+- Uninstalling from Windows Programs asks whether to delete the Linux
+  system and the files inside it. Answering yes removes the LiWD WSL
+  distribution and the app data. Uninstalling from inside LiWD removes
+  the Linux system and its files.
 - Some Ubuntu apps, such as LibreOffice, may need their own language
   packages installed inside Ubuntu to match the selected language.
 
