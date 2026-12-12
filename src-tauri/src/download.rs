@@ -3,6 +3,7 @@
 //! Uses the curl.exe that ships with Windows 11, so no new dependency
 //! is needed. Downloads resume from the partial file when possible.
 
+#[cfg(target_os = "windows")]
 use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "windows")]
@@ -10,10 +11,11 @@ use std::process::{Command, Stdio};
 #[cfg(target_os = "windows")]
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(target_os = "windows")]
 use tauri::Emitter;
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct InstallProgress {
@@ -28,6 +30,15 @@ fn no_window_command(program: &str) -> Command {
     let mut command = Command::new(program);
     command.creation_flags(CREATE_NO_WINDOW);
     command
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadPart {
+    download_url: String,
+    size_bytes: u64,
+    sha256: String,
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -49,7 +60,15 @@ fn validate_download(url: &str, sha256: &str, size_bytes: u64) -> Result<String,
     let file_name = url
         .rsplit('/')
         .next()
-        .filter(|name| name.ends_with(".tar.gz"))
+        .filter(|name| {
+            name.ends_with(".tar.gz")
+                || name
+                    .rsplit_once(".tar.gz.part")
+                    .is_some_and(|(_, suffix)| {
+                        suffix.len() == 2
+                            && suffix.chars().all(|ch| ch.is_ascii_digit())
+                    })
+        })
         .filter(|name| {
             name.chars()
                 .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
@@ -125,10 +144,11 @@ pub fn download_rootfs(
     url: String,
     sha256: String,
     size_bytes: u64,
+    parts: Vec<DownloadPart>,
 ) -> Result<String, String> {
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (app, url, sha256, size_bytes);
+        let _ = (app, url, sha256, size_bytes, parts);
         Err("Rootfs download is only available on Windows.".to_string())
     }
 
@@ -146,40 +166,105 @@ pub fn download_rootfs(
         }
 
         emit_progress(&app, 0);
-        let mut child = no_window_command("curl.exe")
-            .args([
-                "--location",
-                "--fail",
-                "--continue-at",
-                "-",
-                "--output",
-            ])
-            .arg(&partial_path)
-            .arg(&url)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|err| format!("Could not start the download: {err}"))?;
-
-        loop {
-            if let Some(status) = child
-                .try_wait()
-                .map_err(|err| format!("Download failed: {err}"))?
+        let downloads: Vec<DownloadPart> = if parts.is_empty() {
+            vec![DownloadPart {
+                download_url: url.clone(),
+                size_bytes,
+                sha256: sha256.clone(),
+            }]
+        } else {
+            parts
+        };
+        let mut downloaded_before: u64 = 0;
+        let mut part_paths: Vec<PathBuf> = Vec::new();
+        for part in &downloads {
+            let part_file = validate_download(
+                &part.download_url,
+                &part.sha256,
+                part.size_bytes,
+            )?;
+            let part_path = dir.join(&part_file);
+            let part_partial = dir.join(format!("{part_file}.part"));
+            if !(part_path.exists()
+                && sha256_of(&part_path)? == part.sha256.to_ascii_lowercase())
             {
-                if !status.success() {
+                let mut child = no_window_command("curl.exe")
+                    .args([
+                        "--location",
+                        "--fail",
+                        "--continue-at",
+                        "-",
+                        "--output",
+                    ])
+                    .arg(&part_partial)
+                    .arg(&part.download_url)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .map_err(|err| {
+                        format!("Could not start the download: {err}")
+                    })?;
+                loop {
+                    if let Some(status) = child
+                        .try_wait()
+                        .map_err(|err| format!("Download failed: {err}"))?
+                    {
+                        if !status.success() {
+                            return Err(
+                                "Download failed. Check your connection and try again."
+                                    .to_string(),
+                            );
+                        }
+                        break;
+                    }
+                    let downloaded = std::fs::metadata(&part_partial)
+                        .map(|metadata| metadata.len())
+                        .unwrap_or(0);
+                    emit_progress(
+                        &app,
+                        download_percent(
+                            downloaded_before + downloaded,
+                            size_bytes,
+                        ),
+                    );
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                if sha256_of(&part_partial)?
+                    != part.sha256.to_ascii_lowercase()
+                {
+                    let _ = std::fs::remove_file(&part_partial);
                     return Err(
-                        "Download failed. Check your connection and try again."
+                        "The downloaded file is corrupted. Please try again."
                             .to_string(),
                     );
                 }
-                break;
+                if part_path.exists() {
+                    std::fs::remove_file(&part_path).map_err(|err| {
+                        format!("Could not replace the rootfs part: {err}")
+                    })?;
+                }
+                std::fs::rename(&part_partial, &part_path).map_err(|err| {
+                    format!("Could not finish the download: {err}")
+                })?;
             }
+            downloaded_before += part.size_bytes;
+            emit_progress(&app, download_percent(downloaded_before, size_bytes));
+            part_paths.push(part_path);
+        }
 
-            let downloaded = std::fs::metadata(&partial_path)
-                .map(|metadata| metadata.len())
-                .unwrap_or(0);
-            emit_progress(&app, download_percent(downloaded, size_bytes));
-            std::thread::sleep(Duration::from_millis(500));
+        {
+            use std::io::Write;
+            let mut joined = std::fs::File::create(&partial_path)
+                .map_err(|err| format!("Could not join the rootfs parts: {err}"))?;
+            for part_path in &part_paths {
+                let mut part_file = std::fs::File::open(part_path)
+                    .map_err(|err| format!("Could not read a rootfs part: {err}"))?;
+                std::io::copy(&mut part_file, &mut joined)
+                    .map_err(|err| format!("Could not join the rootfs parts: {err}"))?;
+            }
+            joined
+                .flush()
+                .map_err(|err| format!("Could not join the rootfs parts: {err}"))?;
         }
 
         if sha256_of(&partial_path)? != expected {

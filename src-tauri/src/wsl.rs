@@ -106,6 +106,7 @@ pub fn pending_marker_path() -> PathBuf {
 /// Name of the installed WSL distribution, for example
 /// `LiWD-Ubuntu-26-04`. Written at import time; older installations
 /// without the marker keep the plain `LiWD` name.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn installed_distro_name() -> String {
     #[cfg(target_os = "windows")]
     {

@@ -33,6 +33,7 @@ pub struct DesktopState {
     child: Mutex<Option<Child>>,
     proxy: Mutex<Option<RdpProxy>>,
     connection: Mutex<Option<DesktopConnection>>,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     distro_name: Mutex<Option<String>>,
 }
 
