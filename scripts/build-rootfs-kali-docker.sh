@@ -170,18 +170,16 @@ docker build \
   -t "$IMAGE" \
   "$BUILD_CONTEXT"
 
-echo "==> Exporting rootfs to $OUT..."
+echo "==> Exporting rootfs in parts under the GitHub 2 GB asset limit..."
 CONTAINER_ID="$(docker create --platform "$PLATFORM" "$IMAGE" true)"
-
-TMP_OUT="${OUT}.tmp"
-rm -f "$TMP_OUT"
-docker export "$CONTAINER_ID" | gzip -9 > "$TMP_OUT"
-mv "$TMP_OUT" "$OUT"
-
-echo "==> Splitting into parts under the GitHub 2 GB asset limit..."
-rm -f "${OUT}.part"*
-split -b 1900M -d -a 2 "$OUT" "${OUT}.part"
+rm -f "${OUT}.part"* "${OUT}.sha256"
+docker export "$CONTAINER_ID" \
+  | gzip -9 \
+  | tee >(sha256sum | sed "s|-|$OUT|" > "${OUT}.sha256") \
+  | split -b 1900M -d -a 2 - "${OUT}.part"
+docker rm "$CONTAINER_ID" > /dev/null
 
 echo "==> Done: $OUT"
-ls -lh "$OUT" "${OUT}.part"*
-sha256sum "$OUT" "${OUT}.part"*
+ls -lh "${OUT}.part"*
+cat "${OUT}.sha256"
+sha256sum "${OUT}.part"*

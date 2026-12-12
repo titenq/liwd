@@ -176,7 +176,7 @@ pub fn download_rootfs(
             parts
         };
         let mut downloaded_before: u64 = 0;
-        let mut part_paths: Vec<PathBuf> = Vec::new();
+        let _ = std::fs::remove_file(&partial_path);
         for part in &downloads {
             let part_file = validate_download(
                 &part.download_url,
@@ -247,24 +247,29 @@ pub fn download_rootfs(
                     format!("Could not finish the download: {err}")
                 })?;
             }
+            {
+                use std::io::Write;
+                let mut joined = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&partial_path)
+                    .map_err(|err| {
+                        format!("Could not join the rootfs parts: {err}")
+                    })?;
+                let mut part_file = std::fs::File::open(&part_path)
+                    .map_err(|err| {
+                        format!("Could not read a rootfs part: {err}")
+                    })?;
+                std::io::copy(&mut part_file, &mut joined).map_err(|err| {
+                    format!("Could not join the rootfs parts: {err}")
+                })?;
+                joined.flush().map_err(|err| {
+                    format!("Could not join the rootfs parts: {err}")
+                })?;
+            }
+            let _ = std::fs::remove_file(&part_path);
             downloaded_before += part.size_bytes;
             emit_progress(&app, download_percent(downloaded_before, size_bytes));
-            part_paths.push(part_path);
-        }
-
-        {
-            use std::io::Write;
-            let mut joined = std::fs::File::create(&partial_path)
-                .map_err(|err| format!("Could not join the rootfs parts: {err}"))?;
-            for part_path in &part_paths {
-                let mut part_file = std::fs::File::open(part_path)
-                    .map_err(|err| format!("Could not read a rootfs part: {err}"))?;
-                std::io::copy(&mut part_file, &mut joined)
-                    .map_err(|err| format!("Could not join the rootfs parts: {err}"))?;
-            }
-            joined
-                .flush()
-                .map_err(|err| format!("Could not join the rootfs parts: {err}"))?;
         }
 
         if sha256_of(&partial_path)? != expected {
