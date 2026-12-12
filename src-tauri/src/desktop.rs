@@ -33,6 +33,7 @@ pub struct DesktopState {
     child: Mutex<Option<Child>>,
     proxy: Mutex<Option<RdpProxy>>,
     connection: Mutex<Option<DesktopConnection>>,
+    distro_name: Mutex<Option<String>>,
 }
 
 /// Runs a console program without flashing a terminal window.
@@ -67,6 +68,42 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// the same invocation that starts the desktop, then drop to the
 /// desktop user.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn start_script_for(distro_id: &str) -> String {
+    if distro_id == "kali" {
+        // Standard Kali desktop: Xfce exposed through xrdp. Its login
+        // screen asks for the Linux account created at registration.
+        return r#"set -e
+umount /tmp/.X11-unix 2>/dev/null || true
+chmod 1777 /tmp/.X11-unix
+systemctl enable --now xrdp xrdp-sesman >/dev/null 2>&1 || systemctl start xrdp xrdp-sesman
+exec sleep infinity
+"#
+        .to_string();
+    }
+    start_script(true)
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn parse_distro_id(os_release: &str) -> String {
+    os_release
+        .lines()
+        .find_map(|line| line.strip_prefix("ID="))
+        .map(|value| value.trim().trim_matches('"').to_string())
+        .unwrap_or_default()
+}
+
+#[cfg(target_os = "windows")]
+fn distro_id(distro_name: &str) -> String {
+    let output = no_window_command("wsl.exe")
+        .args(["-d", distro_name, "--", "cat", "/etc/os-release"])
+        .output();
+    if let Ok(output) = output {
+        return parse_distro_id(&String::from_utf8_lossy(&output.stdout));
+    }
+    String::new()
+}
+
 fn start_script(_numlock_on: bool) -> String {
     // Full GNOME session through GDM remote login. The system RDP
     // credentials below only open the Ubuntu login screen, where the
@@ -122,9 +159,9 @@ fn parse_distro_ip(output: &str) -> Option<String> {
 }
 
 #[cfg(target_os = "windows")]
-fn distro_destination() -> String {
+fn distro_destination(distro_name: &str) -> String {
     let output = no_window_command("wsl.exe")
-        .args(["-d", "LiWD", "--", "hostname", "-I"])
+        .args(["-d", distro_name, "--", "hostname", "-I"])
         .output();
     if let Ok(output) = output {
         let text = String::from_utf8_lossy(&output.stdout);
@@ -136,8 +173,8 @@ fn distro_destination() -> String {
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn terminate_args() -> [&'static str; 2] {
-    ["--terminate", "LiWD"]
+fn terminate_args(distro_name: &str) -> [&str; 2] {
+    ["--terminate", distro_name]
 }
 
 /// Tauri command behind the "Start desktop" button.
@@ -151,10 +188,11 @@ pub async fn start_desktop(
     username: String,
     password: String,
     proxy_token: String,
+    distro_name: String,
 ) -> Result<DesktopConnection, String> {
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (window, state, username, password, proxy_token);
+        let _ = (window, state, username, password, proxy_token, distro_name);
         Err("Starting the Linux desktop is only available on Windows.".to_string())
     }
 
@@ -173,7 +211,7 @@ pub async fn start_desktop(
         stop_desktop_inner(&state).ok();
 
         let mut child = no_window_command("wsl.exe")
-            .args(["-d", "LiWD", "-u", "root", "--", "bash", "-s"])
+            .args(["-d", &distro_name, "-u", "root", "--", "bash", "-s"])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -189,10 +227,11 @@ pub async fn start_desktop(
                 }
                 GetKeyState(0x90) & 1 != 0
             };
-            let _ = write!(stdin, "{}", start_script(numlock_on));
+            let _ = numlock_on;
+            let _ = write!(stdin, "{}", start_script_for(&distro_id(&distro_name)));
         }
 
-        let destination = distro_destination();
+        let destination = distro_destination(&distro_name);
         let destination_address: std::net::SocketAddr = destination
             .parse()
             .unwrap_or_else(|_| "127.0.0.1:3389".parse().expect("hard-coded address is valid"));
@@ -243,9 +282,18 @@ pub async fn start_desktop(
         }));
         let (sender, receiver) = std::sync::mpsc::channel::<Result<(), String>>();
         let main_window = window.clone();
-        let open_username = "liwd".to_string();
+        let is_kali = distro_id(&distro_name) == "kali";
+        let open_username = if is_kali {
+            String::new()
+        } else {
+            "liwd".to_string()
+        };
         let keyboard_layout = crate::wsl::windows_keyboard_klid();
-        let open_password = "liwd1234".to_string();
+        let open_password = if is_kali {
+            String::new()
+        } else {
+            "liwd1234".to_string()
+        };
         main_window
             .run_on_main_thread(move || {
                 let result = crate::rdp_client::open(
@@ -273,6 +321,7 @@ pub async fn start_desktop(
         *lock(&state.child) = Some(child);
         *lock(&state.proxy) = Some(proxy);
         *lock(&state.connection) = Some(connection.clone());
+        *lock(&state.distro_name) = Some(distro_name);
         Ok(connection)
     }
 }
@@ -295,7 +344,11 @@ pub fn stop_desktop_inner(state: &DesktopState) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         let status = no_window_command("wsl.exe")
-            .args(terminate_args())
+            .args(terminate_args(
+                &lock(&state.distro_name)
+                    .clone()
+                    .unwrap_or_else(|| "LiWD".to_string()),
+            ))
             .status()
             .map_err(|err| format!("Could not stop the Linux desktop: {err}"))?;
 
@@ -339,6 +392,15 @@ mod tests {
     }
 
     #[test]
+    fn kali_script_uses_xrdp() {
+        let script = start_script_for("kali");
+        assert!(script.contains("systemctl enable --now xrdp xrdp-sesman"));
+        assert!(!script.contains("grdctl"));
+        assert_eq!(parse_distro_id("ID=kali\n"), "kali");
+        assert_eq!(parse_distro_id("ID=\"ubuntu\"\n"), "ubuntu");
+    }
+
+    #[test]
     fn parses_private_distro_ip() {
         assert_eq!(
             parse_distro_ip("172.18.115.4 10.0.0.2\n").as_deref(),
@@ -350,6 +412,9 @@ mod tests {
 
     #[test]
     fn stop_terminates_the_liwd_distribution() {
-        assert_eq!(terminate_args(), ["--terminate", "LiWD"]);
+        assert_eq!(
+            terminate_args("LiWD-Ubuntu-26-04"),
+            ["--terminate", "LiWD-Ubuntu-26-04"]
+        );
     }
 }

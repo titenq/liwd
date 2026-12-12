@@ -86,13 +86,21 @@ describe("importDistro", () => {
     invokeMock.mockResolvedValue(undefined);
 
     await expect(
-      importDistro("stanley", "correct horse battery staple", "pt-BR"),
+      importDistro(
+        "stanley",
+        "correct horse battery staple",
+        "pt-BR",
+        "C:\\LiWD\\downloads\\rootfs.tar.gz",
+        "LiWD-Ubuntu-26-04",
+      ),
     ).resolves.toBeUndefined();
     expect(invokeMock).toHaveBeenCalledTimes(1);
     expect(invokeMock).toHaveBeenCalledWith("import_distro", {
       username: "stanley",
       password: "correct horse battery staple",
       language: "pt-BR",
+      rootfsPath: "C:\\LiWD\\downloads\\rootfs.tar.gz",
+      distroName: "LiWD-Ubuntu-26-04",
     });
   });
 });
@@ -133,9 +141,11 @@ describe("uninstallDistro", () => {
   it("calls the uninstall_distro command", async () => {
     invokeMock.mockResolvedValue(undefined);
 
-    await expect(uninstallDistro()).resolves.toBeUndefined();
+    await expect(uninstallDistro("LiWD-Ubuntu-26-04")).resolves.toBeUndefined();
     expect(invokeMock).toHaveBeenCalledTimes(1);
-    expect(invokeMock).toHaveBeenCalledWith("uninstall_distro");
+    expect(invokeMock).toHaveBeenCalledWith("uninstall_distro", {
+      distroName: "LiWD-Ubuntu-26-04",
+    });
   });
 });
 

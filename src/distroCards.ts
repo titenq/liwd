@@ -41,7 +41,7 @@ export const distroCards: DistroCard[] = [
     name: "Kali Linux",
     version: "2026.3",
     logo: kaliLogo,
-    available: false,
+    available: true,
   },
   {
     id: "fedora",

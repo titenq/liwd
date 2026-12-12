@@ -31,7 +31,6 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../dist/liwd-rootfs-gnome.tar.gz": "dist/liwd-rootfs-gnome.tar.gz",
       "../scripts/windows/install-wsl2.ps1": "scripts/windows/install-wsl2.ps1"
     },
     "targets": "all",

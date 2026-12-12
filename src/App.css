@@ -602,6 +602,7 @@ button:disabled, input:disabled { cursor: not-allowed; opacity: 0.55; }
   object-fit: contain;
 }
 .distro-card span { color: #8b98a5; font-size: 0.82rem; }
+.distro-card small { color: #3fe87a; font-size: 0.72rem; }
 .distro-card:hover:not(:disabled) { border-color: #3fe87a; }
 .distro-card.selected {
   border-color: #3fe87a;

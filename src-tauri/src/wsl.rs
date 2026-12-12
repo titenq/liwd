@@ -103,6 +103,36 @@ pub fn pending_marker_path() -> PathBuf {
         .join("wsl-install-pending.json")
 }
 
+/// Name of the installed WSL distribution, for example
+/// `LiWD-Ubuntu-26-04`. Written at import time; older installations
+/// without the marker keep the plain `LiWD` name.
+pub fn installed_distro_name() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+            let marker = PathBuf::from(local_app_data)
+                .join("LiWD")
+                .join("distro.txt");
+            if let Ok(name) = std::fs::read_to_string(marker) {
+                let name = name.trim();
+                if valid_distro_name(name) {
+                    return name.to_string();
+                }
+            }
+        }
+    }
+    "LiWD".to_string()
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn valid_distro_name(name: &str) -> bool {
+    name.starts_with("LiWD-")
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+}
+
 fn run_wsl(args: &[&str]) -> Option<String> {
     let program = if cfg!(target_os = "windows") {
         "wsl.exe"
@@ -193,22 +223,6 @@ pub fn install_wsl2(app: tauri::AppHandle) -> Result<(), String> {
             ))
         }
     }
-}
-
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn rootfs_candidates(resource_dir: Option<&Path>, current_dir: &Path) -> Vec<PathBuf> {
-    let relative = Path::new("dist").join("liwd-rootfs-gnome.tar.gz");
-    let mut candidates = Vec::new();
-
-    if let Some(resource_dir) = resource_dir {
-        candidates.push(resource_dir.join(&relative));
-    }
-    candidates.push(current_dir.join(&relative));
-    // Development from `src-tauri/`: the rootfs lives one level up.
-    candidates.push(current_dir.join("..").join(&relative));
-
-    candidates.dedup();
-    candidates
 }
 
 /// Extracts the KLID from `reg query` output for the first preloaded
@@ -392,15 +406,16 @@ fn emit_install_progress(app: &tauri::AppHandle, percent: u8, stage: &'static st
 /// Maps the growing imported filesystem to the import part of the
 /// progress bar. WSL does not report import progress, so the estimate
 /// uses four times the compressed rootfs size as the expected imported
-/// size and caps the import stage at 75 percent.
+/// size and caps the import stage at 90 percent. Downloading the
+/// rootfs occupies the first 60 percent.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn import_progress_percent(imported_bytes: u64, rootfs_bytes: u64) -> u8 {
     if rootfs_bytes == 0 {
-        return 10;
+        return 65;
     }
     let expected_bytes = rootfs_bytes.saturating_mul(4);
     let ratio = (imported_bytes as f64 / expected_bytes as f64).clamp(0.0, 1.0);
-    10 + (ratio * 65.0).round() as u8
+    65 + (ratio * 25.0).round() as u8
 }
 
 #[cfg(target_os = "windows")]
@@ -474,16 +489,13 @@ fn ensure_enough_free_space(path: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn unregister_args() -> [&'static str; 2] {
-    ["--unregister", "LiWD"]
-}
-
 /// Best-effort cleanup after a failed import or user configuration, so the
 /// user can retry setup instead of being left with a half-installed distro.
 #[cfg(target_os = "windows")]
-fn cleanup_failed_import(install_dir: &Path) {
-    let _ = no_window_command("wsl.exe").args(unregister_args()).output();
+fn cleanup_failed_import(install_dir: &Path, distro_name: &str) {
+    let _ = no_window_command("wsl.exe")
+        .args(["--unregister", distro_name])
+        .output();
     let _ = std::fs::remove_dir_all(install_dir);
 }
 
@@ -495,6 +507,8 @@ pub fn import_distro(
     username: String,
     password: String,
     language: String,
+    rootfs_path: String,
+    distro_name: String,
 ) -> Result<(), String> {
     validate_setup(&username, &password)?;
     let locale = locale_for_language(&language)?;
@@ -503,38 +517,44 @@ pub fn import_distro(
     {
         let _ = app;
         let _ = locale;
+        let _ = rootfs_path;
+        let _ = distro_name;
         Err("Importing the LiWD distribution is only available on Windows.".to_string())
     }
 
     #[cfg(target_os = "windows")]
     {
-        emit_install_progress(&app, 5, "checking");
+        emit_install_progress(&app, 62, "checking");
         let keyboard_layout =
             xkb_layout_for_windows_klid(windows_keyboard_klid().as_deref(), &language);
-        let resource_dir = app.path().resource_dir().ok();
-        let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let rootfs = rootfs_candidates(resource_dir.as_deref(), &current_dir)
-            .into_iter()
-            .find(|candidate| candidate.exists())
-            .ok_or_else(|| "liwd-rootfs-gnome.tar.gz was not found.".to_string())?;
+        let rootfs = PathBuf::from(&rootfs_path);
+        if !rootfs.exists() || !rootfs_path.ends_with(".tar.gz") {
+            return Err("The downloaded rootfs was not found.".to_string());
+        }
 
         let local_app_data = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .ok_or_else(|| "LOCALAPPDATA is not set.".to_string())?;
         ensure_enough_free_space(&local_app_data)?;
 
-        let install_dir = local_app_data.join("LiWD").join("wsl").join("LiWD");
+        if !valid_distro_name(&distro_name) {
+            return Err("Invalid distribution name.".to_string());
+        }
+        let install_dir = local_app_data
+            .join("LiWD")
+            .join("wsl")
+            .join(&distro_name);
         std::fs::create_dir_all(&install_dir)
             .map_err(|err| format!("Could not create the install directory: {err}"))?;
 
-        emit_install_progress(&app, 10, "importing");
+        emit_install_progress(&app, 65, "importing");
         let rootfs_bytes = std::fs::metadata(&rootfs)
             .map(|metadata| metadata.len())
             .unwrap_or(0);
         let import_result = (|| -> Result<(), String> {
             let mut child = no_window_command("wsl.exe")
                 .arg("--import")
-                .arg("LiWD")
+                .arg(&distro_name)
                 .arg(&install_dir)
                 .arg(&rootfs)
                 .arg("--version")
@@ -582,14 +602,14 @@ pub fn import_distro(
             }
         })();
         if let Err(err) = import_result {
-            cleanup_failed_import(&install_dir);
+            cleanup_failed_import(&install_dir, &distro_name);
             return Err(err);
         }
 
-        emit_install_progress(&app, 82, "configuring");
+        emit_install_progress(&app, 92, "configuring");
         let configure_result = (|| -> Result<(), String> {
             let mut child = no_window_command("wsl.exe")
-                .args(["-d", "LiWD", "-u", "root", "--", "bash", "-s"])
+                .args(["-d", &distro_name, "-u", "root", "--", "bash", "-s"])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -627,29 +647,28 @@ pub fn import_distro(
             Ok(())
         })();
         if let Err(err) = configure_result {
-            cleanup_failed_import(&install_dir);
+            cleanup_failed_import(&install_dir, &distro_name);
             return Err(err);
         }
 
-        emit_install_progress(&app, 94, "restarting");
+        emit_install_progress(&app, 97, "restarting");
         // Restart the distribution so the new default user takes effect.
         run_wsl_checked(
             &[
                 std::ffi::OsStr::new("--terminate"),
-                std::ffi::OsStr::new("LiWD"),
+                std::ffi::OsStr::new(&distro_name),
             ],
             "restart the LiWD distribution",
         )?;
 
+        let _ = std::fs::write(
+            local_app_data.join("LiWD").join("distro.txt"),
+            &distro_name,
+        );
         let _ = std::fs::remove_file(pending_marker_path());
         emit_install_progress(&app, 100, "done");
         Ok(())
     }
-}
-
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn convert_distro_args() -> [&'static str; 3] {
-    ["--set-version", "LiWD", "2"]
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -667,7 +686,8 @@ pub fn convert_distro_to_v2() -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        let args = convert_distro_args();
+        let distro_name = installed_distro_name();
+        let args = ["--set-version", distro_name.as_str(), "2"];
         let os_args: Vec<&std::ffi::OsStr> =
             args.iter().map(|arg| std::ffi::OsStr::new(arg)).collect();
         run_wsl_checked(&os_args, "convert the LiWD distribution to WSL 2")
@@ -691,27 +711,16 @@ pub fn set_default_version2() -> Result<(), String> {
     }
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn uninstall_dirs(local_app_data: &Path, roaming_app_data: &Path) -> [PathBuf; 2] {
-    // The installed app itself lives in Local\LiWD, so removing that
-    // whole folder fails with access denied while it runs. Remove
-    // only the distribution data inside it; the Windows uninstaller
-    // removes the program files.
-    [
-        local_app_data.join("LiWD").join("wsl"),
-        roaming_app_data.join("LiWD"),
-    ]
-}
-
 /// Tauri command behind the uninstall button.
 ///
 /// Unregisters the LiWD distribution (deleting its Linux filesystem) and
 /// removes LiWD's local and roaming application data. The frontend must
 /// ask the user to confirm before calling this.
 #[tauri::command]
-pub fn uninstall_distro() -> Result<(), String> {
+pub fn uninstall_distro(distro_name: String) -> Result<(), String> {
     #[cfg(not(target_os = "windows"))]
     {
+        let _ = distro_name;
         Err("Uninstalling the LiWD distribution is only available on Windows.".to_string())
     }
 
@@ -721,13 +730,13 @@ pub fn uninstall_distro() -> Result<(), String> {
         if assessment
             .distros
             .iter()
-            .any(|distro| distro.name == "LiWD")
+            .any(|distro| distro.name == distro_name)
         {
             let _ = no_window_command("wsl.exe")
-                .args(["--terminate", "LiWD"])
+                .args(["--terminate", distro_name.as_str()])
                 .output();
 
-            let args = unregister_args();
+            let args = ["--unregister", distro_name.as_str()];
             let os_args: Vec<&std::ffi::OsStr> =
                 args.iter().map(|arg| std::ffi::OsStr::new(arg)).collect();
             run_wsl_checked(&os_args, "uninstall the LiWD distribution")?;
@@ -736,11 +745,11 @@ pub fn uninstall_distro() -> Result<(), String> {
         let local_app_data = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .ok_or_else(|| "LOCALAPPDATA is not set.".to_string())?;
-        let roaming_app_data = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .ok_or_else(|| "APPDATA is not set.".to_string())?;
-
-        for dir in uninstall_dirs(&local_app_data, &roaming_app_data) {
+        let dirs = [local_app_data
+            .join("LiWD")
+            .join("wsl")
+            .join(&distro_name)];
+        for dir in dirs {
             if dir.exists() {
                 std::fs::remove_dir_all(&dir).map_err(|err| {
                     format!("Could not remove {}: {err}", dir.display())
@@ -798,22 +807,6 @@ mod tests {
     }
 
     #[test]
-    fn rootfs_candidates_cover_bundle_and_development() {
-        let candidates = rootfs_candidates(
-            Some(Path::new("/bundle")),
-            Path::new("/project/src-tauri"),
-        );
-
-        assert_eq!(
-            candidates[0],
-            PathBuf::from("/bundle/dist/liwd-rootfs-gnome.tar.gz")
-        );
-        assert!(candidates.contains(&PathBuf::from(
-            "/project/src-tauri/../dist/liwd-rootfs-gnome.tar.gz"
-        )));
-    }
-
-    #[test]
     fn configure_script_sets_passwords_and_default_user() {
         let script = configure_user_script(
             "stanley",
@@ -846,11 +839,11 @@ mod tests {
 
     #[test]
     fn import_progress_is_capped_during_import() {
-        assert_eq!(import_progress_percent(0, 100), 10);
-        assert_eq!(import_progress_percent(200, 100), 43);
-        assert_eq!(import_progress_percent(400, 100), 75);
-        assert_eq!(import_progress_percent(800, 100), 75);
-        assert_eq!(import_progress_percent(10, 0), 10);
+        assert_eq!(import_progress_percent(0, 100), 65);
+        assert_eq!(import_progress_percent(200, 100), 78);
+        assert_eq!(import_progress_percent(400, 100), 90);
+        assert_eq!(import_progress_percent(800, 100), 90);
+        assert_eq!(import_progress_percent(10, 0), 65);
     }
 
     #[test]
@@ -876,9 +869,7 @@ mod tests {
 
     #[test]
     fn repair_commands_target_wsl2() {
-        assert_eq!(convert_distro_args(), ["--set-version", "LiWD", "2"]);
         assert_eq!(set_default_version_args(), ["--set-default-version", "2"]);
-        assert_eq!(unregister_args(), ["--unregister", "LiWD"]);
     }
 
     #[test]
@@ -892,23 +883,6 @@ mod tests {
     fn gib_formatting_uses_one_decimal_place() {
         assert_eq!(format_gib(REQUIRED_FREE_BYTES), "8.0");
         assert_eq!(format_gib(512 * 1024 * 1024), "0.5");
-    }
-
-    #[test]
-    fn uninstall_dirs_cover_local_and_roaming_app_data() {
-        let dirs = uninstall_dirs(
-            Path::new("C:/Users/test/AppData/Local"),
-            Path::new("C:/Users/test/AppData/Roaming"),
-        );
-
-        assert_eq!(
-            dirs[0],
-            PathBuf::from("C:/Users/test/AppData/Local/LiWD/wsl")
-        );
-        assert_eq!(
-            dirs[1],
-            PathBuf::from("C:/Users/test/AppData/Roaming/LiWD")
-        );
     }
 
     #[test]

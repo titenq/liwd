@@ -10,7 +10,7 @@
 #   chmod +x scripts/build-rootfs-gnome26-docker.sh
 #   ./scripts/build-rootfs-gnome26-docker.sh
 #
-# Default output: dist/liwd-rootfs-gnome.tar.gz
+# Default output: dist/liwd-ubuntu-26-04.tar.gz
 # Do not commit that file. Keep it out of Git with dist/ in .gitignore.
 #
 # Development smoke test on Linux (not needed by the Windows app, which
@@ -31,7 +31,7 @@
 
 set -euo pipefail
 
-OUT="${1:-dist/liwd-rootfs-gnome.tar.gz}"
+OUT="${1:-dist/liwd-ubuntu-26-04.tar.gz}"
 IMAGE="${LIWD_ROOTFS_IMAGE:-liwd-rootfs-gnome:dev}"
 PLATFORM="${LIWD_PLATFORM:-linux/amd64}"
 BASE_IMAGE="${LIWD_BASE_IMAGE:-ubuntu:26.04}"

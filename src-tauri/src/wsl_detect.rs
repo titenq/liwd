@@ -19,6 +19,15 @@
 //! its output as plain UTF-8, you get text full of `\0` and no parsing
 //! works. `decode_wsl_output` handles that.
 
+/// True for distributions installed by LiWD: the legacy plain `LiWD`
+/// name and the current `LiWD-<distro>-<version>` names.
+pub fn is_liwd_distro(name: &str) -> bool {
+    name.eq_ignore_ascii_case("LiWD")
+        || name
+            .get(..5)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("LiWD-"))
+}
+
 /// One distribution as shown by `wsl --list --verbose`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DistroInfo {
@@ -223,7 +232,7 @@ pub fn classify(
 
     if let Some(liwd) = distros
         .iter()
-        .find(|d| d.name.eq_ignore_ascii_case("LiWD"))
+        .find(|d| is_liwd_distro(&d.name))
     {
         return if liwd.version == 2 {
             build(NextAction::Ready, "LiWD distribution registered on WSL 2.")

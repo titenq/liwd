@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+import type { Distro } from "./distros";
 import type { SupportedLanguage } from "./i18n";
 
 export type NextAction =
@@ -66,8 +67,28 @@ export function importDistro(
   username: string,
   password: string,
   language: SupportedLanguage,
+  rootfsPath: string,
+  distroName: string,
 ): Promise<void> {
-  return invoke<void>("import_distro", { username, password, language });
+  return invoke<void>("import_distro", {
+    username,
+    password,
+    language,
+    rootfsPath,
+    distroName,
+  });
+}
+
+/**
+ * Downloads the chosen rootfs with progress and SHA-256 verification.
+ * Returns the local path of the verified file.
+ */
+export function downloadRootfs(distro: Distro): Promise<string> {
+  return invoke<string>("download_rootfs", {
+    url: distro.downloadUrl,
+    sha256: distro.sha256,
+    sizeBytes: distro.sizeBytes,
+  });
 }
 
 /** Asks the Rust backend to convert the LiWD distribution to WSL 2. */
@@ -85,8 +106,8 @@ export function setDefaultVersion2(): Promise<void> {
  * LiWD's application data. This deletes the Linux filesystem, so the UI
  * must ask the user to confirm first.
  */
-export function uninstallDistro(): Promise<void> {
-  return invoke<void>("uninstall_distro");
+export function uninstallDistro(distroName: string): Promise<void> {
+  return invoke<void>("uninstall_distro", { distroName });
 }
 
 /** Progress update emitted by the backend while Linux is installed. */

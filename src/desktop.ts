@@ -26,11 +26,12 @@ function generateProxyToken(): string {
 export async function startDesktop(
   username: string,
   password: string,
+  distroName: string,
 ): Promise<DesktopConnection> {
   const proxyToken = generateProxyToken();
   const connection = await invoke<Omit<DesktopConnection, "proxyToken">>(
     "start_desktop",
-    { username, password, proxyToken },
+    { username, password, proxyToken, distroName },
   );
   return { ...connection, proxyToken };
 }

@@ -21,13 +21,14 @@ describe("startDesktop", () => {
       destination: "127.0.0.1:3389",
     });
 
-    const connection = await startDesktop("stanley", "secret-password");
+    const connection = await startDesktop("stanley", "secret-password", "LiWD-Ubuntu-26-04");
 
     expect(invokeMock).toHaveBeenCalledTimes(1);
     expect(invokeMock).toHaveBeenCalledWith("start_desktop", {
       username: "stanley",
       password: "secret-password",
       proxyToken: expect.stringMatching(/^[0-9a-f]{64}$/),
+      distroName: "LiWD-Ubuntu-26-04",
     });
     expect(connection.proxyUrl).toBe("ws://127.0.0.1:49152");
     expect(connection.destination).toBe("127.0.0.1:3389");

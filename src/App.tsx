@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import {
   assessWsl,
   convertDistroToV2,
+  downloadRootfs,
   importDistro,
   installWsl2,
   onInstallProgress,
@@ -38,6 +39,7 @@ import {
   supportedLanguages,
   type SupportedLanguage,
 } from "./i18n";
+import { distros } from "./catalog";
 import { distroCards } from "./distroCards";
 import type { DistroId } from "./distros";
 import liwdMascot from "./assets/liwd-mascot.png";
@@ -185,6 +187,9 @@ function App() {
   const [selectedDistroId, setSelectedDistroId] =
     useState<DistroId>("ubuntu");
   const [distroChosen, setDistroChosen] = useState(false);
+  const [enteringDistroName, setEnteringDistroName] = useState<
+    string | null
+  >(null);
 
   const check = useCallback(async () => {
     setLoading(true);
@@ -280,10 +285,25 @@ function App() {
         const language =
           supportedLanguages.find((item) => item.code === i18n.language)
             ?.code ?? "en";
-        await importDistro(username, password, language);
+        const distro = distros.find(
+          (item) => item.id === selectedDistroId,
+        );
+        if (!distro) {
+          throw new Error(t("distroUnavailable"));
+        }
+        const rootfsPath = await downloadRootfs(distro);
+        const distroName = `LiWD-${distro.id[0].toUpperCase()}${distro.id.slice(1)}-${distro.version.replace(/\./g, "-")}`;
+        await importDistro(
+          username,
+          password,
+          language,
+          rootfsPath,
+          distroName,
+        );
         setPassword("");
         setConfirmPassword("");
         setShowPassword(false);
+        setEnteringDistroName(distroName);
         await check();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -293,7 +313,7 @@ function App() {
         setImporting(false);
       }
     },
-    [check, confirmPassword, password, t, username],
+    [check, confirmPassword, password, selectedDistroId, t, username],
   );
 
   const repair = useCallback(
@@ -319,7 +339,9 @@ function App() {
       setStartingDesktop(true);
       setError(null);
       try {
-        setConnection(await startDesktop("", ""));
+        setConnection(
+          await startDesktop("", "", enteringDistroName ?? "LiWD"),
+        );
         setDesktopRunning(true);
         setOpenMenu(null);
       } catch (err) {
@@ -328,7 +350,7 @@ function App() {
         setStartingDesktop(false);
       }
     },
-    [],
+    [enteringDistroName],
   );
 
   const stop = useCallback(async () => {
@@ -350,19 +372,21 @@ function App() {
     setUninstalling(true);
     setError(null);
     try {
-      await uninstallDistro();
+      await uninstallDistro(enteringDistroName ?? "LiWD");
       clearUsername();
       setUsername("");
       setConfirmingUninstall(false);
       setPassword("");
       setOpenMenu(null);
+      setEnteringDistroName(null);
+      setDistroChosen(false);
       await check();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setUninstalling(false);
     }
-  }, [check]);
+  }, [check, enteringDistroName]);
 
   const busy =
     loading ||
@@ -375,7 +399,7 @@ function App() {
     desktopRunning;
 
   const nextAction = assessment?.nextAction;
-  const isReady = nextAction === "Ready";
+  const isReady = nextAction === "Ready" && enteringDistroName !== null;
   const isBlocked = nextAction === "BlockedVirtualization";
   const needsAttention =
     nextAction === "ConvertDistroToV2" ||
@@ -466,7 +490,16 @@ function App() {
                       onClick={() => setConfirmingUninstall(true)}
                       type="button"
                     >
-                      {t("uninstall")}
+                      {t("uninstall", {
+                        distro: (() => {
+                          const card = distroCards.find(
+                            (item) => item.id === selectedDistroId,
+                          );
+                          return card
+                            ? `${card.name} ${card.version}`
+                            : "Linux";
+                        })(),
+                      })}
                     </button>
                   )
                 ) : (
@@ -508,7 +541,7 @@ function App() {
           </div>
       </nav>
 
-      {!desktopRunning && !isReady && !distroChosen ? (
+      {!desktopRunning && !distroChosen ? (
         <main className="app-main distro-picker">
           <section className="brand-panel" aria-label="LiWD">
             <div className="mascot-frame">
@@ -558,35 +591,45 @@ function App() {
             </div>
 
             <div className="distro-grid" role="group">
-              {distroCards.map((card) => (
-                <button
-                  aria-pressed={selectedDistroId === card.id}
-                  className={
-                    selectedDistroId === card.id
-                      ? "distro-card selected"
-                      : "distro-card"
-                  }
-                  disabled={!card.available}
-                  key={card.id}
-                  onClick={() => setSelectedDistroId(card.id)}
-                  type="button"
-                >
-                  <img alt="" className="distro-logo" src={card.logo} />
-                  <strong>{card.name}</strong>
-                  <span>{card.version}</span>
-                </button>
-              ))}
+              {distroCards.map((card) => {
+                const installedName = assessment?.distros.find(
+                  (distro) =>
+                    distro.name ===
+                      `LiWD-${card.id[0].toUpperCase()}${card.id.slice(1)}-${card.version.replace(/\./g, "-")}` ||
+                    (card.id === "ubuntu" && distro.name === "LiWD"),
+                )?.name;
+                return (
+                  <button
+                    aria-pressed={selectedDistroId === card.id}
+                    className={
+                      selectedDistroId === card.id
+                        ? "distro-card selected"
+                        : "distro-card"
+                    }
+                    disabled={!card.available && !installedName}
+                    key={card.id}
+                    onClick={() => {
+                      setSelectedDistroId(card.id);
+                      setEnteringDistroName(installedName ?? null);
+                      setDistroChosen(true);
+                    }}
+                    type="button"
+                  >
+                    <img alt="" className="distro-logo" src={card.logo} />
+                    <strong>{card.name}</strong>
+                    <span>{card.version}</span>
+                    {(card.available || installedName) && (
+                      <small>
+                        {installedName
+                          ? t("clickToEnter")
+                          : t("clickToInstall")}
+                      </small>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="single-action">
-              <button
-                className="primary-button"
-                onClick={() => setDistroChosen(true)}
-                type="button"
-              >
-                {t("continue")}
-              </button>
-            </div>
           </section>
         </main>
       ) : desktopRunning ? (
@@ -752,7 +795,16 @@ function App() {
                   >
                     <span>
                       {importing
-                        ? `${t("installingLinux")} ${installPercent ?? 0}%`
+                        ? `${t("installingLinux", {
+                            distro: (() => {
+                              const card = distroCards.find(
+                                (item) => item.id === selectedDistroId,
+                              );
+                              return card
+                                ? `${card.name} ${card.version}`
+                                : "Linux";
+                            })(),
+                          })} ${installPercent ?? 0}%`
                         : t("installLinux")}
                     </span>
                   </button>
