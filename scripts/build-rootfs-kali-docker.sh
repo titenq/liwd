@@ -178,6 +178,10 @@ rm -f "$TMP_OUT"
 docker export "$CONTAINER_ID" | gzip -9 > "$TMP_OUT"
 mv "$TMP_OUT" "$OUT"
 
+echo "==> Splitting into parts under the GitHub 2 GB asset limit..."
+rm -f "${OUT}.part"*
+split -b 1900M -d -a 2 "$OUT" "${OUT}.part"
+
 echo "==> Done: $OUT"
-ls -lh "$OUT"
-sha256sum "$OUT"
+ls -lh "$OUT" "${OUT}.part"*
+sha256sum "$OUT" "${OUT}.part"*
