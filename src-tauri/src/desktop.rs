@@ -141,8 +141,6 @@ fn start_script(_numlock_on: bool) -> String {
     // user signs in with the Linux account created at registration.
     format!(
         r#"set -e
-exec >>/tmp/liwd-start.log 2>&1
-set -x
 umount /tmp/.X11-unix 2>/dev/null || true
 chmod 1777 /tmp/.X11-unix
 GRD_HOME=$(getent passwd gnome-remote-desktop | cut -d: -f6)

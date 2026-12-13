@@ -43,9 +43,7 @@ pub struct DownloadPart {
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn validate_download(url: &str, sha256: &str, size_bytes: u64) -> Result<String, String> {
-    if !url.starts_with("https://github.com/titenq/liwd/releases/download/")
-        && !url.starts_with("http://127.0.0.1:")
-    {
+    if !url.starts_with("https://github.com/titenq/liwd/releases/download/") {
         return Err("Invalid download address.".to_string());
     }
 

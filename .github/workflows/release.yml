@@ -10,19 +10,44 @@ permissions:
 
 jobs:
   rootfs:
-    name: Build Ubuntu rootfs
+    name: Build ${{ matrix.distro }} rootfs
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: ubuntu
+            script: scripts/build-rootfs-ubuntu-docker.sh
+          - distro: debian
+            script: scripts/build-rootfs-debian-docker.sh
+          - distro: linux-mint
+            script: scripts/build-rootfs-mint-docker.sh
+          - distro: kali
+            script: scripts/build-rootfs-kali-docker.sh
+          - distro: fedora
+            script: scripts/build-rootfs-fedora-docker.sh
+          - distro: arch
+            script: scripts/build-rootfs-arch-docker.sh
     steps:
       - uses: actions/checkout@v5
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/share/boost /usr/local/lib/node_modules
+          df -h /
       - name: Build rootfs
         run: |
-          chmod +x scripts/build-rootfs-gnome26-docker.sh
-          ./scripts/build-rootfs-gnome26-docker.sh
-      - name: Upload rootfs
+          chmod +x ${{ matrix.script }}
+          ./${{ matrix.script }}
+      - name: Upload rootfs parts
         uses: actions/upload-artifact@v6
         with:
-          name: liwd-rootfs
-          path: dist/liwd-rootfs-gnome.tar.gz
+          name: liwd-rootfs-${{ matrix.distro }}
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.part*
+            dist/*.tar.gz.sha256
           if-no-files-found: error
           compression-level: 0
 
@@ -32,11 +57,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Download rootfs
+      - name: Download rootfs parts
         uses: actions/download-artifact@v7
         with:
-          name: liwd-rootfs
+          pattern: liwd-rootfs-*
           path: dist
+          merge-multiple: true
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -47,6 +73,9 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - name: Generate catalog
+        shell: bash
+        run: node scripts/generate-catalog.mjs "${{ github.ref_name }}"
       - name: Install frontend dependencies
         run: npm ci
       - name: Build and release
@@ -58,4 +87,18 @@ jobs:
           releaseName: "LiWD ${{ github.ref_name }}"
           releaseDraft: true
           prerelease: false
-          args: --target x86_64-pc-windows-msvc --bundles nsis,msi
+          args: --target x86_64-pc-windows-msvc --bundles nsis
+      - name: Upload rootfs assets to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.ref_name }}" \
+            dist/*.tar.gz.part* dist/*.tar.gz.sha256 \
+            --clobber
+          for file in dist/*.tar.gz; do
+            case "$file" in
+              *.part*|*.sha256) ;;
+              *) gh release upload "${{ github.ref_name }}" "$file" --clobber ;;
+            esac
+          done

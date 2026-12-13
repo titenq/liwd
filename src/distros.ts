@@ -60,10 +60,7 @@ function isHttpsUrl(value: unknown): value is string {
 
   try {
     const url = new URL(value);
-    return (
-      url.protocol === "https:" ||
-      (url.protocol === "http:" && url.hostname === "127.0.0.1")
-    );
+    return url.protocol === "https:";
   } catch {
     return false;
   }

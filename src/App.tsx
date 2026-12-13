@@ -211,7 +211,7 @@ function App() {
     label: string;
   } | null>(null);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [appVersion, setAppVersion] = useState("0.1.0");
+  const [appVersion, setAppVersion] = useState("0.2.0");
   const [selectedDistroId, setSelectedDistroId] =
     useState<DistroId>("ubuntu");
   const [distroChosen, setDistroChosen] = useState(false);

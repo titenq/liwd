@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # LiWD - Fedora rootfs on a Linux host with Docker.
 #
-# Builds the standard Fedora Workstation GNOME desktop,
-# exposed over RDP through GNOME Remote Desktop, and exports it for import into WSL 2.
+# Builds the Fedora Xfce desktop (official spin), exposed over RDP
+# through xrdp, and exports it for import into WSL 2. The Workstation
+# GNOME session cannot run in WSL: its greeter does not see the WSL
+# virtual GPU and GNOME Remote Desktop crashes on stock Fedora Mesa.
 #
 # Usage, from the root of the liwd project:
-#   chmod +x scripts/build-rootfs-debian-docker.sh
-#   ./scripts/build-rootfs-debian-docker.sh
+#   chmod +x scripts/build-rootfs-fedora-docker.sh
+#   ./scripts/build-rootfs-fedora-docker.sh
 #
 # Default output: dist/liwd-fedora-45.tar.gz
 # Do not commit that file. Keep it out of Git with dist/ in .gitignore.
@@ -67,11 +69,12 @@ FROM ${BASE_IMAGE}
 
 ENV LANG=en_US.UTF-8
 
-# The standard Fedora Workstation GNOME desktop. GNOME Remote Desktop
-# exposes it over RDP through the GDM remote login screen.
+# The Fedora Xfce desktop, exposed over RDP through xrdp. LiWD shows
+# its own login screen and xrdp logs the user in directly (autorun).
 RUN dnf install -y \
-      @workstation-product-environment \
-      gnome-remote-desktop \
+      @xfce-desktop-environment \
+      xrdp \
+      xorgxrdp \
       glibc-langpack-en \
       glibc-langpack-pt \
       glibc-langpack-es \
@@ -93,7 +96,18 @@ RUN useradd -m -s /bin/bash -G wheel liwduser \
  && usermod -L liwduser \
  && chown -R liwduser:liwduser /home/liwduser
 
-RUN systemctl disable gdm gnome-remote-desktop || true \
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      'unset WAYLAND_DISPLAY' \
+      'export GDK_BACKEND=x11' \
+      'systemctl --user unset-environment WAYLAND_DISPLAY 2>/dev/null' \
+      'systemctl --user set-environment GDK_BACKEND=x11 2>/dev/null' \
+      'exec startxfce4' \
+      > /usr/libexec/xrdp/startwm.sh \
+ && cp /usr/libexec/xrdp/startwm.sh /etc/xrdp/startwm.sh \
+ && chmod +x /usr/libexec/xrdp/startwm.sh /etc/xrdp/startwm.sh \
+ && sed -i 's/^autorun=.*/autorun=Xorg/' /etc/xrdp/xrdp.ini \
+ && systemctl disable xrdp xrdp-sesman || true \
  && systemctl mask NetworkManager ModemManager firewalld || true
 
 COPY fonts/ /usr/share/fonts/truetype/jetbrains-mono/
