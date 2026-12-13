@@ -699,6 +699,9 @@ pub fn import_distro(
             &distro_name,
         );
         let _ = std::fs::remove_file(pending_marker_path());
+        // The imported distribution is its own copy, so the downloaded
+        // rootfs only wastes disk space from here on.
+        let _ = std::fs::remove_file(&rootfs);
         emit_install_progress(&app, 100, "done");
         Ok(())
     }
