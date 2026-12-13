@@ -18,9 +18,11 @@ deleted after installing, so it does not take up disk space.
 
 ## Download
 
-Download the Windows installer from
-[GitHub Releases](https://github.com/titenq/liwd/releases). Choose the
-`.exe` setup file, run it, pick your Linux, and follow the LiWD setup.
+Download the Windows installer:
+[LiWD_0.2.0_x64-setup.exe](https://github.com/titenq/liwd/releases/download/v0.2.0/LiWD_0.2.0_x64-setup.exe)
+
+Run it, pick your Linux, and follow the LiWD setup. All versions are on
+[GitHub Releases](https://github.com/titenq/liwd/releases).
 
 ## Distributions
 
