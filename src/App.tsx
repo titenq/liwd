@@ -182,11 +182,16 @@ function App() {
   const [stoppingDesktop, setStoppingDesktop] = useState(false);
   const [uninstalling, setUninstalling] = useState(false);
   const [confirmingUninstall, setConfirmingUninstall] = useState(false);
+  const [pendingUninstall, setPendingUninstall] = useState<{
+    name: string;
+    label: string;
+  } | null>(null);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [appVersion, setAppVersion] = useState("0.1.0");
   const [selectedDistroId, setSelectedDistroId] =
     useState<DistroId>("ubuntu");
   const [distroChosen, setDistroChosen] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
   const [enteringDistroName, setEnteringDistroName] = useState<
     string | null
   >(null);
@@ -335,12 +340,19 @@ function App() {
   const start = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
+      if (
+        (selectedDistroId === "debian" || selectedDistroId === "kali" || selectedDistroId === "fedora" || selectedDistroId === "arch" || selectedDistroId === "linux-mint") &&
+        !showLogin
+      ) {
+        setShowLogin(true);
+        return;
+      }
 
       setStartingDesktop(true);
       setError(null);
       try {
         setConnection(
-          await startDesktop("", "", enteringDistroName ?? "LiWD"),
+          await startDesktop(username, password, enteringDistroName ?? "LiWD"),
         );
         setDesktopRunning(true);
         setOpenMenu(null);
@@ -350,7 +362,7 @@ function App() {
         setStartingDesktop(false);
       }
     },
-    [enteringDistroName],
+    [enteringDistroName, password, selectedDistroId, showLogin, username],
   );
 
   const stop = useCallback(async () => {
@@ -407,6 +419,13 @@ function App() {
     nextAction === "RebootToFinishWslInstall" ||
     nextAction === "InstallWsl2Elevated";
 
+  const selectedCard = distroCards.find(
+    (card) => card.id === selectedDistroId,
+  );
+  const selectedDistroLabel = selectedCard
+    ? `${selectedCard.name} ${selectedCard.version}`
+    : "Linux";
+
   const heading = isReady
     ? t("startDesktopTitle")
     : nextAction === "ImportDistro"
@@ -414,7 +433,7 @@ function App() {
       : t("setupTitle", { defaultValue: "Set up LiWD" });
 
   const subheading = isReady
-    ? t("ubuntuReady", { defaultValue: "Ubuntu 26.04 is ready." })
+    ? ""
     : loading
       ? t("checkingWsl")
       : assessment
@@ -535,7 +554,7 @@ function App() {
                   })}
                 </p>
                 <p className="about-version">Version {appVersion}</p>
-                <p>Ubuntu 26.04</p>
+                <p>{selectedDistroLabel}</p>
               </div>
             )}
           </div>
@@ -599,15 +618,10 @@ function App() {
                     (card.id === "ubuntu" && distro.name === "LiWD"),
                 )?.name;
                 return (
+                  <div className="distro-card-wrap" key={card.id}>
                   <button
-                    aria-pressed={selectedDistroId === card.id}
-                    className={
-                      selectedDistroId === card.id
-                        ? "distro-card selected"
-                        : "distro-card"
-                    }
+                    className="distro-card"
                     disabled={!card.available && !installedName}
-                    key={card.id}
                     onClick={() => {
                       setSelectedDistroId(card.id);
                       setEnteringDistroName(installedName ?? null);
@@ -626,9 +640,70 @@ function App() {
                       </small>
                     )}
                   </button>
+                  {installedName && (
+                    <button
+                      aria-label={t("uninstall", {
+                        distro: `${card.name} ${card.version}`,
+                      })}
+                      className="distro-trash"
+                      disabled={uninstalling}
+                      onClick={() =>
+                        setPendingUninstall({
+                          name: installedName,
+                          label: `${card.name} ${card.version}`,
+                        })
+                      }
+                      type="button"
+                    >
+                      <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="16"><path d="M3 6h18M8 6V4h8v2m1 0-1 14H8L7 6m4 4v6m4-6v6" /></svg>
+                    </button>
+                  )}
+                  </div>
                 );
               })}
             </div>
+            {pendingUninstall && (
+              <div className="modal-overlay" role="presentation">
+                <div
+                  aria-modal="true"
+                  className="modal-card"
+                  role="dialog"
+                >
+                  <h2>
+                    {t("uninstall", { distro: pendingUninstall.label })}
+                  </h2>
+                  <p>{t("uninstallWarning")}</p>
+                  <div className="modal-actions">
+                    <button
+                      className="secondary-button"
+                      disabled={uninstalling}
+                      onClick={() => setPendingUninstall(null)}
+                      type="button"
+                    >
+                      {t("cancel")}
+                    </button>
+                    <button
+                      className="danger-button"
+                      disabled={uninstalling}
+                      onClick={() => {
+                        setUninstalling(true);
+                        void uninstallDistro(pendingUninstall.name)
+                          .then(check)
+                          .finally(() => {
+                            setUninstalling(false);
+                            setPendingUninstall(null);
+                          });
+                      }}
+                      type="button"
+                    >
+                      {uninstalling
+                        ? t("uninstalling")
+                        : t("confirmUninstall")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
           </section>
         </main>
@@ -637,7 +712,7 @@ function App() {
           <section className="desktop-frame">
           </section>
           <div className="desktop-toolbar">
-            <p>Ubuntu 26.04</p>
+            <p>{selectedDistroLabel}</p>
             <button
               className="secondary-button"
               disabled={stoppingDesktop}
@@ -657,7 +732,7 @@ function App() {
             <p className="brand-name">LiWD</p>
             <p className="brand-subtitle">Linux in Windows Desktop</p>
             <p className="brand-tagline">Run Linux in Windows</p>
-            <p className="brand-distro">Ubuntu 26.04</p>
+            <p className="brand-distro">{selectedDistroLabel}</p>
           </section>
 
           <section className="content-panel">
@@ -698,7 +773,7 @@ function App() {
             <div className={statusClass}>
               <span className="status-dot" />
               <strong>{statusLabel}</strong>
-              <span>Ubuntu 26.04</span>
+              <span>{selectedDistroLabel}</span>
             </div>
 
             {error && (
@@ -707,7 +782,8 @@ function App() {
               </p>
             )}
 
-            {nextAction === "ImportDistro" && (
+            {(nextAction === "ImportDistro" ||
+              (nextAction === "Ready" && enteringDistroName === null)) && (
               <form
                 className="form-grid"
                 onSubmit={(event) => void setup(event)}
@@ -818,6 +894,16 @@ function App() {
                 onSubmit={(event) => void start(event)}
               >
                 <p className="help-text">{t("windowsFilesHelp")}</p>
+                {selectedCard && (
+                  <div className="ready-distro">
+                    <img
+                      alt={selectedDistroLabel}
+                      className={`ready-distro-logo ready-distro-logo-${selectedDistroId}`}
+                      src={selectedCard.logo}
+                    />
+                    <strong>{selectedDistroLabel}</strong>
+                  </div>
+                )}
 
                 <div className="single-action">
                   <button
@@ -832,6 +918,17 @@ function App() {
                     {startingDesktop
                       ? t("startingDesktop")
                       : `▶  ${t("startDesktop")}`}
+                  </button>
+                  <button
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() => {
+                      setEnteringDistroName(null);
+                      setDistroChosen(false);
+                    }}
+                    type="button"
+                  >
+                    {t("backToDistros")}
                   </button>
                 </div>
               </form>
@@ -922,6 +1019,39 @@ function App() {
             )}
           </section>
         </main>
+      )}
+      {showLogin && isReady && (
+        <div className={`login-screen login-${selectedDistroId}`}>
+          <form className="login-card" onSubmit={(event) => void start(event)}>
+            {selectedCard && <img alt={selectedDistroLabel} className="login-logo" src={selectedCard.logo} />}
+            <strong className="login-distro">{selectedDistroLabel}</strong>
+            <input
+              autoComplete="username"
+              autoFocus={!username}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder={t("username")}
+              value={username}
+            />
+            <input
+              autoComplete="current-password"
+              autoFocus={Boolean(username)}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={t("password")}
+              type="password"
+              value={password}
+            />
+            <button className="login-button" disabled={busy} type="submit">
+              {startingDesktop ? t("startingDesktop") : t("login")}
+            </button>
+            <button
+              className="login-back"
+              onClick={() => setShowLogin(false)}
+              type="button"
+            >
+              ←
+            </button>
+          </form>
+        </div>
       )}
     </div>
   );

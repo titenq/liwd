@@ -6,6 +6,12 @@ export type DistroId =
   | "fedora"
   | "arch";
 
+export interface DistroPart {
+  downloadUrl: string;
+  sizeBytes: number;
+  sha256: string;
+}
+
 export interface Distro {
   id: DistroId;
   name: string;
@@ -15,6 +21,7 @@ export interface Distro {
   sizeBytes: number;
   sha256: string;
   architecture: "x86_64";
+  parts?: DistroPart[];
 }
 
 export interface DistroCatalog {
@@ -80,6 +87,7 @@ function parseDistro(value: unknown): Distro | null {
     sizeBytes,
     sha256,
     architecture,
+    parts,
   } = value;
 
   if (
@@ -97,6 +105,37 @@ function parseDistro(value: unknown): Distro | null {
     return null;
   }
 
+  let parsedParts: DistroPart[] | undefined;
+  if (parts !== undefined) {
+    if (!Array.isArray(parts) || parts.length === 0) {
+      return null;
+    }
+    parsedParts = [];
+    for (const part of parts) {
+      if (
+        !isRecord(part) ||
+        !isHttpsUrl(part.downloadUrl) ||
+        typeof part.sizeBytes !== "number" ||
+        !Number.isSafeInteger(part.sizeBytes) ||
+        part.sizeBytes <= 0 ||
+        !isSha256(part.sha256)
+      ) {
+        return null;
+      }
+      parsedParts.push({
+        downloadUrl: part.downloadUrl,
+        sizeBytes: part.sizeBytes,
+        sha256: part.sha256,
+      });
+    }
+    if (
+      parsedParts.reduce((sum, part) => sum + part.sizeBytes, 0) !==
+      sizeBytes
+    ) {
+      return null;
+    }
+  }
+
   return {
     id,
     name,
@@ -106,6 +145,7 @@ function parseDistro(value: unknown): Distro | null {
     sizeBytes,
     sha256,
     architecture,
+    ...(parsedParts ? { parts: parsedParts } : {}),
   };
 }
 

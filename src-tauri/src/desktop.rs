@@ -71,9 +71,34 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn start_script_for(distro_id: &str) -> String {
-    if distro_id == "kali" {
-        // Standard Kali desktop: Xfce exposed through xrdp. Its login
-        // screen asks for the Linux account created at registration.
+    if distro_id == "fedora" {
+        return r#"set -e
+umount /tmp/.X11-unix 2>/dev/null || true
+chmod 1777 /tmp/.X11-unix
+systemctl enable --now xrdp xrdp-sesman >/dev/null 2>&1 || systemctl start xrdp xrdp-sesman
+exec sleep infinity
+"#
+        .to_string();
+    }
+    if distro_id == "arch" {
+        // Arch GNOME through the headless session: the GDM greeter
+        // cannot see the WSL virtual GPU, so LiWD collects the
+        // credentials and the session opens already signed in.
+        return r#"set -e
+umount /tmp/.X11-unix 2>/dev/null || true
+chmod 1777 /tmp/.X11-unix
+systemctl mask ModemManager >/dev/null 2>&1 || true
+ln -sf /usr/lib/systemd/system/gdm.service /etc/systemd/system/display-manager.service
+systemctl enable --now gdm >/dev/null 2>&1 || systemctl start gdm
+exec sleep infinity
+"#
+        .to_string();
+    }
+    if distro_id == "kali" || distro_id == "debian" || distro_id == "linuxmint" {
+        // Kali (Xfce) and Debian (GNOME) go through xrdp: Debian ships
+        // GNOME Remote Desktop 48, whose system login never hands over
+        // to the greeter with the Windows client. The xrdp login screen
+        // asks for the Linux account created at registration.
         return r#"set -e
 umount /tmp/.X11-unix 2>/dev/null || true
 chmod 1777 /tmp/.X11-unix
@@ -96,6 +121,11 @@ fn parse_distro_id(os_release: &str) -> String {
 
 #[cfg(target_os = "windows")]
 fn distro_id(distro_name: &str) -> String {
+    // Linux Mint reports ID=ubuntu in os-release, so the installed
+    // name is the reliable signal for it.
+    if distro_name.to_lowercase().contains("mint") {
+        return "linuxmint".to_string();
+    }
     let output = no_window_command("wsl.exe")
         .args(["-d", distro_name, "--", "cat", "/etc/os-release"])
         .output();
@@ -111,6 +141,8 @@ fn start_script(_numlock_on: bool) -> String {
     // user signs in with the Linux account created at registration.
     format!(
         r#"set -e
+exec >>/tmp/liwd-start.log 2>&1
+set -x
 umount /tmp/.X11-unix 2>/dev/null || true
 chmod 1777 /tmp/.X11-unix
 GRD_HOME=$(getent passwd gnome-remote-desktop | cut -d: -f6)
@@ -138,6 +170,7 @@ EOF
 printf '%s\n' '/org/gnome/desktop/peripherals/keyboard/numlock-state' > /etc/dconf/db/gdm.d/locks/numlock
 dconf update
 systemctl mask ModemManager >/dev/null 2>&1 || true
+ln -sf /usr/lib/systemd/system/gdm.service /etc/systemd/system/display-manager.service
 systemctl enable --now gdm gnome-remote-desktop >/dev/null 2>&1 || systemctl start gdm gnome-remote-desktop
 exec sleep infinity
 "#
@@ -153,7 +186,7 @@ exec sleep infinity
 fn parse_distro_ip(output: &str) -> Option<String> {
     output
         .split_whitespace()
-        .map(|token| token.trim_matches('\0'))
+        .map(|token| token.trim_matches('\0').split('/').next().unwrap_or(token))
         .filter_map(|token| token.parse::<std::net::Ipv4Addr>().ok())
         .find(|address| address.is_private())
         .map(|address| address.to_string())
@@ -162,7 +195,7 @@ fn parse_distro_ip(output: &str) -> Option<String> {
 #[cfg(target_os = "windows")]
 fn distro_destination(distro_name: &str) -> String {
     let output = no_window_command("wsl.exe")
-        .args(["-d", distro_name, "--", "hostname", "-I"])
+        .args(["-d", distro_name, "--", "bash", "-c", "hostname -I 2>/dev/null || ip -4 -o addr show dev eth0"])
         .output();
     if let Ok(output) = output {
         let text = String::from_utf8_lossy(&output.stdout);
@@ -211,6 +244,13 @@ pub async fn start_desktop(
         let _ = (&username, &password);
         stop_desktop_inner(&state).ok();
 
+        // Resolve everything that needs a wsl.exe call before starting
+        // the desktop: each new WSL session remounts /tmp/.X11-unix
+        // read-only, which kills GNOME Shell while it starts XWayland.
+        *lock(&state.distro_name) = Some(distro_name.clone());
+        let current_distro_id = distro_id(&distro_name);
+        let destination = distro_destination(&distro_name);
+
         let mut child = no_window_command("wsl.exe")
             .args(["-d", &distro_name, "-u", "root", "--", "bash", "-s"])
             .stdin(Stdio::piped())
@@ -229,14 +269,13 @@ pub async fn start_desktop(
                 GetKeyState(0x90) & 1 != 0
             };
             let _ = numlock_on;
-            let _ = write!(stdin, "{}", start_script_for(&distro_id(&distro_name)));
+            let _ = write!(stdin, "{}", start_script_for(&current_distro_id));
         }
 
-        let destination = distro_destination(&distro_name);
         let destination_address: std::net::SocketAddr = destination
             .parse()
             .unwrap_or_else(|_| "127.0.0.1:3389".parse().expect("hard-coded address is valid"));
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let deadline = Instant::now() + Duration::from_secs(90);
         loop {
             if std::net::TcpStream::connect_timeout(
                 &destination_address,
@@ -283,15 +322,18 @@ pub async fn start_desktop(
         }));
         let (sender, receiver) = std::sync::mpsc::channel::<Result<(), String>>();
         let main_window = window.clone();
-        let is_kali = distro_id(&distro_name) == "kali";
+        let is_kali = current_distro_id == "kali" || current_distro_id == "debian" || current_distro_id == "fedora" || current_distro_id == "arch" || current_distro_id == "linuxmint";
+        // GNOME Remote Desktop only accepts NLA, so CredSSP stays on
+        // for every GNOME distro; xrdp on Kali is the exception.
+        let credssp = current_distro_id != "kali";
         let open_username = if is_kali {
-            String::new()
+            username.clone()
         } else {
             "liwd".to_string()
         };
         let keyboard_layout = crate::wsl::windows_keyboard_klid();
         let open_password = if is_kali {
-            String::new()
+            password.clone()
         } else {
             "liwd1234".to_string()
         };
@@ -303,6 +345,7 @@ pub async fn start_desktop(
                     &open_username,
                     &open_password,
                     keyboard_layout.as_deref(),
+                    credssp,
                 );
                 if result.is_ok() {
                     crate::rdp_client::resize(parent_value);
@@ -387,7 +430,8 @@ mod tests {
     fn start_script_uses_gdm_remote_login() {
         let script = start_script(true);
         assert!(script.contains("grdctl --system rdp enable"));
-        assert!(script.contains("systemctl enable --now gdm gnome-remote-desktop"));
+        assert!(script.contains("ln -sf /usr/lib/systemd/system/gdm.service /etc/systemd/system/display-manager.service
+systemctl enable --now gdm gnome-remote-desktop"));
         assert!(script.contains("umount /tmp/.X11-unix"));
         assert!(script.contains("exec sleep infinity"));
     }
@@ -409,6 +453,10 @@ mod tests {
         );
         assert_eq!(parse_distro_ip("8.8.8.8\n"), None);
         assert_eq!(parse_distro_ip(""), None);
+        assert_eq!(
+            parse_distro_ip("2: eth0    inet 172.18.115.4/20 brd 172.18.127.255 scope global eth0\\       valid_lft forever preferred_lft forever\n").as_deref(),
+            Some("172.18.115.4")
+        );
     }
 
     #[test]

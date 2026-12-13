@@ -2,14 +2,21 @@
   "schemaVersion": 1,
   "distros": [
     {
-      "id": "ubuntu",
-      "name": "Ubuntu",
-      "version": "26.04",
+      "id": "linux-mint",
+      "name": "Linux Mint",
+      "version": "22.3",
       "rootfsVersion": "1",
-      "downloadUrl": "http://127.0.0.1:8765/liwd-ubuntu-26-04.tar.gz",
-      "sizeBytes": 1566125629,
-      "sha256": "ef61eee6ca75cde208d2816e5199560ebecc6f2581b7ba19e69f7639e18bf6d0",
-      "architecture": "x86_64"
+      "downloadUrl": "http://127.0.0.1:8765/liwd-mint-22-3.tar.gz",
+      "sizeBytes": 1151268136,
+      "sha256": "f174bbdeba453eace2b9be01d2347dc59afc35a42a71fe750ad65369acb6416c",
+      "architecture": "x86_64",
+      "parts": [
+        {
+          "downloadUrl": "http://127.0.0.1:8765/liwd-mint-22-3.tar.gz.part00",
+          "sizeBytes": 1151268136,
+          "sha256": "f174bbdeba453eace2b9be01d2347dc59afc35a42a71fe750ad65369acb6416c"
+        }
+      ]
     }
   ]
 }

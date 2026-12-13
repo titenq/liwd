@@ -345,10 +345,16 @@ fn configure_user_script(
         shell_quote(keyboard_layout),
         shell_quote(password),
         r#"
+LIWD_GROUPS=""
+for LIWD_GROUP in adm cdrom sudo wheel dip plugdev; do
+  if getent group "$LIWD_GROUP" >/dev/null; then
+    LIWD_GROUPS="${LIWD_GROUPS:+$LIWD_GROUPS,}$LIWD_GROUP"
+  fi
+done
 if ! id "$LIWD_USERNAME" >/dev/null 2>&1; then
-  useradd -m -s /bin/bash -G adm,cdrom,sudo,dip,plugdev "$LIWD_USERNAME"
+  useradd -m -s /bin/bash -G "$LIWD_GROUPS" "$LIWD_USERNAME"
 else
-  usermod -aG adm,cdrom,sudo,dip,plugdev "$LIWD_USERNAME"
+  usermod -aG "$LIWD_GROUPS" "$LIWD_USERNAME"
 fi
 LIWD_PASSWORD_HASH=$(printf '%s' "$LIWD_PASSWORD" | openssl passwd -6 -stdin)
 printf '%s:%s\n' "$LIWD_USERNAME" "$LIWD_PASSWORD_HASH" | chpasswd -e
@@ -358,7 +364,11 @@ case "$LIWD_LOCALE" in
   es_ES.UTF-8) LIWD_LANGUAGE=es_ES:es ;;
   *) echo "Unsupported locale: $LIWD_LOCALE" >&2; exit 1 ;;
 esac
-update-locale LANG="$LIWD_LOCALE" LANGUAGE="$LIWD_LANGUAGE"
+if command -v update-locale >/dev/null; then
+  update-locale LANG="$LIWD_LOCALE" LANGUAGE="$LIWD_LANGUAGE"
+else
+  printf 'LANG=%s\n' "$LIWD_LOCALE" > /etc/locale.conf
+fi
 install -d -o "$LIWD_USERNAME" -g "$LIWD_USERNAME" "/home/$LIWD_USERNAME/.config/environment.d"
 printf 'LANG=%s\nLANGUAGE=%s\n' "$LIWD_LOCALE" "$LIWD_LANGUAGE" > "/home/$LIWD_USERNAME/.config/environment.d/10-liwd-language.conf"
 chown "$LIWD_USERNAME:$LIWD_USERNAME" "/home/$LIWD_USERNAME/.config/environment.d/10-liwd-language.conf"
@@ -381,6 +391,21 @@ install -d /etc/dconf/db/local.d
 printf '[org/gnome/desktop/input-sources]\nsources=[(%s, %s)]\n' "'xkb'" "'$LIWD_KEYBOARD_LAYOUT'" > /etc/dconf/db/local.d/00-liwd-keyboard
 dconf update 2>/dev/null || true
 chown -R "$LIWD_USERNAME:$LIWD_USERNAME" "/home/$LIWD_USERNAME"
+if [ -f /etc/arch-release ]; then
+  locale-gen >/dev/null 2>&1 || true
+  su - "$LIWD_USERNAME" -c "XDG_RUNTIME_DIR=/run/user/$(id -u "$LIWD_USERNAME") gsettings set org.gnome.desktop.input-sources sources \"[('xkb', '$LIWD_KEYBOARD_LAYOUT')]\"" >/dev/null 2>&1 || true
+  LIWD_UID=$(id -u "$LIWD_USERNAME")
+  loginctl enable-linger "$LIWD_USERNAME" >/dev/null 2>&1 || true
+  install -d -o "$LIWD_USERNAME" -g "$LIWD_USERNAME" "/home/$LIWD_USERNAME/.local" "/home/$LIWD_USERNAME/.local/share" "/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop"
+  if [ ! -f "/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.crt" ]; then
+    openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 -subj "/CN=LiWD" -out "/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.crt" -keyout "/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.key" >/dev/null 2>&1
+    chown -R "$LIWD_USERNAME:$LIWD_USERNAME" "/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop"
+  fi
+  su - "$LIWD_USERNAME" -c "XDG_RUNTIME_DIR=/run/user/$LIWD_UID grdctl --headless rdp set-tls-cert /home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.crt; XDG_RUNTIME_DIR=/run/user/$LIWD_UID grdctl --headless rdp set-tls-key /home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.key; XDG_RUNTIME_DIR=/run/user/$LIWD_UID grdctl --headless rdp enable" >/dev/null 2>&1 || true
+  printf '%s' "$LIWD_PASSWORD" | su - "$LIWD_USERNAME" -c "XDG_RUNTIME_DIR=/run/user/$LIWD_UID grdctl --headless rdp set-credentials $LIWD_USERNAME" >/dev/null 2>&1 || true
+  systemctl enable "gnome-headless-session@$LIWD_USERNAME" >/dev/null 2>&1 || true
+  chown -R "$LIWD_USERNAME:$LIWD_USERNAME" "/home/$LIWD_USERNAME/.local"
+fi
 sed -i "s/^default=.*/default=$LIWD_USERNAME/" /etc/wsl.conf
 userdel -r liwduser 2>/dev/null || true
 "#
@@ -474,19 +499,26 @@ fn format_gib(bytes: u64) -> String {
 }
 
 #[cfg(target_os = "windows")]
-fn ensure_enough_free_space(path: &Path) -> Result<(), String> {
+fn ensure_enough_free_space(path: &Path, language: &str) -> Result<(), String> {
     let available_bytes = fs2::available_space(path)
         .map_err(|err| format!("Could not check free disk space: {err}"))?;
 
     if has_enough_free_space(available_bytes) {
         Ok(())
     } else {
-        Err(format!(
-            "Not enough free disk space. LiWD needs at least {} GiB free, \
-             but only {} GiB is available. Free up some space and try again.",
-            format_gib(REQUIRED_FREE_BYTES),
-            format_gib(available_bytes)
-        ))
+        let required = format_gib(REQUIRED_FREE_BYTES);
+        let available = format_gib(available_bytes);
+        Err(match language {
+            "pt" => format!(
+                "Espaço livre insuficiente no disco. O LiWD precisa de pelo menos {required} GiB livres, mas só há {available} GiB disponíveis. Libere espaço e tente de novo."
+            ),
+            "es" => format!(
+                "Espacio libre insuficiente en el disco. LiWD necesita al menos {required} GiB libres, pero solo hay {available} GiB disponibles. Libera espacio e inténtalo de nuevo."
+            ),
+            _ => format!(
+                "Not enough free disk space. LiWD needs at least {required} GiB free, but only {available} GiB is available. Free up some space and try again."
+            ),
+        })
     }
 }
 
@@ -536,7 +568,7 @@ pub fn import_distro(
         let local_app_data = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .ok_or_else(|| "LOCALAPPDATA is not set.".to_string())?;
-        ensure_enough_free_space(&local_app_data)?;
+        ensure_enough_free_space(&local_app_data, &language)?;
 
         if !valid_distro_name(&distro_name) {
             return Err("Invalid distribution name.".to_string());

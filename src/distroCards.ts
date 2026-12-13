@@ -27,14 +27,14 @@ export const distroCards: DistroCard[] = [
     name: "Debian",
     version: "13.8",
     logo: debianLogo,
-    available: false,
+    available: true,
   },
   {
     id: "linux-mint",
     name: "Linux Mint",
     version: "22.3",
     logo: linuxMintLogo,
-    available: false,
+    available: true,
   },
   {
     id: "kali",
@@ -48,13 +48,13 @@ export const distroCards: DistroCard[] = [
     name: "Fedora",
     version: "45",
     logo: fedoraLogo,
-    available: false,
+    available: true,
   },
   {
     id: "arch",
     name: "Arch Linux",
     version: "Rolling",
     logo: archLogo,
-    available: false,
+    available: true,
   },
 ];

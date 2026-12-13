@@ -121,6 +121,8 @@ const resources = {
       windowsFilesHelp:
         "Your Windows files are available inside Linux under /mnt/c.",
       startingDesktop: "Starting desktop...",
+      login: "Log in",
+      backToDistros: "Back to distributions",
       startDesktop: "Start desktop",
       uninstallTitle: "Uninstall LiWD",
       uninstall: "Uninstall {{distro}}",
@@ -153,7 +155,7 @@ const resources = {
       detailBlockedVirtualization:
         "Virtualization is disabled, so WSL 2 cannot start.",
       setupTitle: "Set up LiWD",
-      ubuntuReady: "Ubuntu 26.04 is ready.",
+      ubuntuReady: "{{distro}} is ready.",
       checking: "Checking",
       ready: "Ready",
       blocked: "Blocked",
@@ -210,6 +212,8 @@ const resources = {
       windowsFilesHelp:
         "Seus arquivos do Windows estão disponíveis no Linux em /mnt/c.",
       startingDesktop: "Iniciando a área de trabalho...",
+      login: "Entrar",
+      backToDistros: "Voltar para as distribuições",
       startDesktop: "Iniciar área de trabalho",
       uninstallTitle: "Desinstalar o LiWD",
       uninstall: "Desinstalar o {{distro}}",
@@ -242,7 +246,7 @@ const resources = {
       detailBlockedVirtualization:
         "A virtualização está desativada, então o WSL 2 não pode iniciar.",
       setupTitle: "Configurar o LiWD",
-      ubuntuReady: "O Ubuntu 26.04 está pronto.",
+      ubuntuReady: "O {{distro}} está pronto.",
       checking: "Verificando",
       ready: "Pronto",
       blocked: "Bloqueado",
@@ -299,6 +303,8 @@ const resources = {
       windowsFilesHelp:
         "Tus archivos de Windows están disponibles en Linux en /mnt/c.",
       startingDesktop: "Iniciando el escritorio...",
+      login: "Iniciar sesión",
+      backToDistros: "Volver a las distribuciones",
       startDesktop: "Iniciar escritorio",
       uninstallTitle: "Desinstalar LiWD",
       uninstall: "Desinstalar {{distro}}",
@@ -332,7 +338,7 @@ const resources = {
       detailBlockedVirtualization:
         "La virtualización está desactivada, así que WSL 2 no puede iniciarse.",
       setupTitle: "Configurar LiWD",
-      ubuntuReady: "Ubuntu 26.04 está listo.",
+      ubuntuReady: "{{distro}} está listo.",
       checking: "Comprobando",
       ready: "Listo",
       blocked: "Bloqueado",

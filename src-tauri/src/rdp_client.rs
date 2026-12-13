@@ -261,6 +261,7 @@ mod imp {
         username: &str,
         password: &str,
         keyboard_layout: Option<&str>,
+        use_credssp: bool,
     ) -> Result<(), String> {
         close();
         unsafe {
@@ -332,8 +333,10 @@ mod imp {
             let advanced4 = advanced_settings(&client, "AdvancedSettings4")?;
             put_i32(&advanced4, "AuthenticationLevel", 0)?;
             let advanced6 = advanced_settings(&client, "AdvancedSettings6")?;
-            put_bool(&advanced6, "EnableCredSspSupport", true)?;
-            put_string(&advanced6, "ClearTextPassword", password)?;
+            put_bool(&advanced6, "EnableCredSspSupport", use_credssp)?;
+            if !password.is_empty() {
+                put_string(&advanced6, "ClearTextPassword", password)?;
+            }
             // SmartSizing scales the desktop to the control instead of
             // showing scroll bars. FullScreen covers the Windows
             // taskbar, and DisplayConnectionBar off keeps the mstsc
@@ -439,13 +442,13 @@ pub fn set_on_disconnect(_callback: Box<dyn Fn() + Send + Sync>) {}
 
 /// Opens the embedded RDP control filling the given parent window.
 #[cfg(target_os = "windows")]
-pub fn open(parent: isize, server: &str, username: &str, password: &str, keyboard_layout: Option<&str>) -> Result<(), String> {
-    imp::open(parent, server, username, password, keyboard_layout)
+pub fn open(parent: isize, server: &str, username: &str, password: &str, keyboard_layout: Option<&str>, use_credssp: bool) -> Result<(), String> {
+    imp::open(parent, server, username, password, keyboard_layout, use_credssp)
 }
 
 #[cfg(not(target_os = "windows"))]
 #[allow(dead_code)]
-pub fn open(_parent: isize, _server: &str, _username: &str, _password: &str, _keyboard_layout: Option<&str>) -> Result<(), String> {
+pub fn open(_parent: isize, _server: &str, _username: &str, _password: &str, _keyboard_layout: Option<&str>, _use_credssp: bool) -> Result<(), String> {
     Err("The embedded RDP control is only available on Windows.".to_string())
 }
 
@@ -478,6 +481,7 @@ pub fn close() {
 }
 
 #[cfg(not(target_os = "windows"))]
+#[allow(dead_code)]
 pub fn close() {}
 
 #[cfg(test)]

@@ -247,7 +247,11 @@ pub fn download_rootfs(
                     format!("Could not finish the download: {err}")
                 })?;
             }
-            {
+            if downloads.len() == 1 {
+                std::fs::rename(&part_path, &partial_path).map_err(|err| {
+                    format!("Could not finish the download: {err}")
+                })?;
+            } else {
                 use std::io::Write;
                 let mut joined = std::fs::OpenOptions::new()
                     .create(true)
@@ -266,8 +270,8 @@ pub fn download_rootfs(
                 joined.flush().map_err(|err| {
                     format!("Could not join the rootfs parts: {err}")
                 })?;
+                let _ = std::fs::remove_file(&part_path);
             }
-            let _ = std::fs::remove_file(&part_path);
             downloaded_before += part.size_bytes;
             emit_progress(&app, download_percent(downloaded_before, size_bytes));
         }

@@ -88,6 +88,7 @@ export function downloadRootfs(distro: Distro): Promise<string> {
     url: distro.downloadUrl,
     sha256: distro.sha256,
     sizeBytes: distro.sizeBytes,
+    parts: distro.parts ?? [],
   });
 }
 

@@ -47,6 +47,29 @@ describe("parseDistroCatalog", () => {
     ).toBeNull();
   });
 
+  it("accepts split parts that add up to the rootfs size", () => {
+    const kali = {
+      ...ubuntu,
+      id: "kali",
+      parts: [
+        {
+          downloadUrl: "https://example.com/rootfs.tar.gz.part00",
+          sizeBytes: 1000000000,
+          sha256: ubuntu.sha256,
+        },
+        {
+          downloadUrl: "https://example.com/rootfs.tar.gz.part01",
+          sizeBytes: 500000000,
+          sha256: ubuntu.sha256,
+        },
+      ],
+    };
+    expect(
+      parseDistroCatalog({ schemaVersion: 1, distros: [kali] })?.distros[0]
+        .parts,
+    ).toHaveLength(2);
+  });
+
   it("rejects duplicate distro ids", () => {
     expect(
       parseDistroCatalog({

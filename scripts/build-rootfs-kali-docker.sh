@@ -114,6 +114,10 @@ RUN printf '%s\n' \
       '  . /etc/default/locale' \
       '  export LANG' \
       'fi' \
+      'unset WAYLAND_DISPLAY' \
+      'export GDK_BACKEND=x11' \
+      'systemctl --user unset-environment WAYLAND_DISPLAY 2>/dev/null || true' \
+      'systemctl --user set-environment GDK_BACKEND=x11 2>/dev/null || true' \
       'exec startxfce4' \
       > /etc/xrdp/startwm.sh \
  && chmod +x /etc/xrdp/startwm.sh \
