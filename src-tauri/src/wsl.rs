@@ -401,8 +401,38 @@ if [ -f /etc/arch-release ] || [ -f /etc/fedora-release ]; then
     openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 -subj "/CN=LiWD" -out "/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.crt" -keyout "/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.key" >/dev/null 2>&1
     chown -R "$LIWD_USERNAME:$LIWD_USERNAME" "/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop"
   fi
-  su - "$LIWD_USERNAME" -c "XDG_RUNTIME_DIR=/run/user/$LIWD_UID grdctl --headless rdp set-tls-cert /home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.crt; XDG_RUNTIME_DIR=/run/user/$LIWD_UID grdctl --headless rdp set-tls-key /home/$LIWD_USERNAME/.local/share/gnome-remote-desktop/tls.key; XDG_RUNTIME_DIR=/run/user/$LIWD_UID grdctl --headless rdp enable" >/dev/null 2>&1 || true
-  printf '%s' "$LIWD_PASSWORD" | su - "$LIWD_USERNAME" -c "XDG_RUNTIME_DIR=/run/user/$LIWD_UID grdctl --headless rdp set-credentials $LIWD_USERNAME" >/dev/null 2>&1 || true
+  # grdctl writes the headless configuration through the user session
+  # bus, so the user manager must be running before configuring it.
+  # The documented order is key first, then certificate: setting the
+  # certificate first can be rejected and leave it empty, which makes
+  # the daemon refuse to listen. Verify and retry instead of
+  # discarding the output.
+  systemctl start "user@$LIWD_UID.service" >/dev/null 2>&1 || true
+  LIWD_ATTEMPT=0
+  while [ ! -S "/run/user/$LIWD_UID/bus" ] && [ "$LIWD_ATTEMPT" -lt 50 ]; do
+    LIWD_ATTEMPT=$((LIWD_ATTEMPT + 1))
+    sleep 0.2
+  done
+  LIWD_GRD_ENV="XDG_RUNTIME_DIR=/run/user/$LIWD_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$LIWD_UID/bus"
+  LIWD_TLS_DIR="/home/$LIWD_USERNAME/.local/share/gnome-remote-desktop"
+  LIWD_CONFIGURED=0
+  LIWD_ATTEMPT=0
+  while [ "$LIWD_ATTEMPT" -lt 5 ]; do
+    LIWD_ATTEMPT=$((LIWD_ATTEMPT + 1))
+    su - "$LIWD_USERNAME" -c "$LIWD_GRD_ENV grdctl --headless rdp set-tls-key $LIWD_TLS_DIR/tls.key" >/dev/null 2>&1 || true
+    su - "$LIWD_USERNAME" -c "$LIWD_GRD_ENV grdctl --headless rdp set-tls-cert $LIWD_TLS_DIR/tls.crt" >/dev/null 2>&1 || true
+    su - "$LIWD_USERNAME" -c "$LIWD_GRD_ENV grdctl --headless rdp enable" >/dev/null 2>&1 || true
+    printf '%s' "$LIWD_PASSWORD" | su - "$LIWD_USERNAME" -c "$LIWD_GRD_ENV grdctl --headless rdp set-credentials $LIWD_USERNAME" >/dev/null 2>&1 || true
+    if su - "$LIWD_USERNAME" -c "$LIWD_GRD_ENV grdctl --headless status" 2>/dev/null | grep -q "TLS certificate: $LIWD_TLS_DIR/tls.crt"; then
+      LIWD_CONFIGURED=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "$LIWD_CONFIGURED" -ne 1 ] && [ -f /etc/arch-release ]; then
+    echo "Could not configure the Arch remote desktop certificate." >&2
+    exit 1
+  fi
   systemctl enable "gnome-headless-session@$LIWD_USERNAME" >/dev/null 2>&1 || true
   chown -R "$LIWD_USERNAME:$LIWD_USERNAME" "/home/$LIWD_USERNAME/.local"
 fi

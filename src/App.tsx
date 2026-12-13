@@ -220,6 +220,14 @@ function App() {
     string | null
   >(null);
 
+  // Passwords are never kept between screens or distributions. Only
+  // the username is remembered, for prefill.
+  const clearPasswords = useCallback(() => {
+    setPassword("");
+    setConfirmPassword("");
+    setShowPassword(false);
+  }, []);
+
   const check = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -257,11 +265,13 @@ function App() {
     void listen("desktop-disconnected", () => {
       setDesktopRunning(false);
       setConnection(null);
+      setShowLogin(false);
+      clearPasswords();
     }).then((fn) => {
       unlisten = fn;
     });
     return () => unlisten?.();
-  }, []);
+  }, [clearPasswords]);
 
   useEffect(() => {
     void getVersion()
@@ -330,9 +340,7 @@ function App() {
           rootfsPath,
           distroName,
         );
-        setPassword("");
-        setConfirmPassword("");
-        setShowPassword(false);
+        clearPasswords();
         setEnteringDistroName(distroName);
         await check();
       } catch (err) {
@@ -343,7 +351,7 @@ function App() {
         setImporting(false);
       }
     },
-    [check, confirmPassword, password, selectedDistroId, t, username],
+    [check, clearPasswords, confirmPassword, password, selectedDistroId, t, username],
   );
 
   const repair = useCallback(
@@ -382,13 +390,14 @@ function App() {
         );
         setDesktopRunning(true);
         setOpenMenu(null);
+        clearPasswords();
       } catch (err) {
         setError(errorMessage(err, i18n.language, t("genericError")));
       } finally {
         setStartingDesktop(false);
       }
     },
-    [enteringDistroName, password, selectedDistroId, showLogin, username],
+    [clearPasswords, enteringDistroName, password, selectedDistroId, showLogin, username],
   );
 
   const stop = useCallback(async () => {
@@ -398,13 +407,14 @@ function App() {
       await stopDesktop();
       setDesktopRunning(false);
       setConnection(null);
-      setPassword("");
+      clearPasswords();
+      setShowLogin(false);
     } catch (err) {
       setError(errorMessage(err, i18n.language, t("genericError")));
     } finally {
       setStoppingDesktop(false);
     }
-  }, []);
+  }, [clearPasswords]);
 
   const uninstall = useCallback(async () => {
     setUninstalling(true);
@@ -649,6 +659,8 @@ function App() {
                     className="distro-card"
                     disabled={!card.available && !installedName}
                     onClick={() => {
+                      clearPasswords();
+                      setShowLogin(false);
                       setSelectedDistroId(card.id);
                       setEnteringDistroName(installedName ?? null);
                       setDistroChosen(true);
@@ -949,6 +961,8 @@ function App() {
                     className="secondary-button"
                     disabled={busy}
                     onClick={() => {
+                      clearPasswords();
+                      setShowLogin(false);
                       setEnteringDistroName(null);
                       setDistroChosen(false);
                     }}
@@ -1071,7 +1085,10 @@ function App() {
             </button>
             <button
               className="login-back"
-              onClick={() => setShowLogin(false)}
+              onClick={() => {
+                clearPasswords();
+                setShowLogin(false);
+              }}
               type="button"
             >
               ←

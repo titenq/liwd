@@ -109,6 +109,15 @@ RUN useradd -m -s /bin/bash -G adm,cdrom,sudo,dip,plugdev liwduser \
  && usermod -L liwduser \
  && chown -R liwduser:liwduser /home/liwduser
 
+# The base image identifies itself as the Xfce edition. This rootfs
+# ships Cinnamon, so fix the edition shown by the welcome screen.
+RUN if [ -f /etc/linuxmint/info ]; then \
+      sed -i \
+        -e 's/^EDITION=.*/EDITION="Cinnamon"/' \
+        -e 's/^GRUB_TITLE=.*/GRUB_TITLE=Linux Mint 22.3 Cinnamon/' \
+        /etc/linuxmint/info; \
+    fi
+
 # xrdp login screen in Linux Mint colors, with the keyboard layout
 # chosen at registration applied to the Cinnamon session. NetworkManager only
 # asks for authentication in WSL, where it manages nothing.
