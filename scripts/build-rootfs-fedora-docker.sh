@@ -14,7 +14,7 @@
 set -euo pipefail
 
 OUT="${1:-dist/liwd-fedora-45.tar.gz}"
-IMAGE="${LIWD_ROOTFS_IMAGE:-liwd-rootfs-debian:dev}"
+IMAGE="${LIWD_ROOTFS_IMAGE:-liwd-rootfs-fedora:dev}"
 PLATFORM="${LIWD_PLATFORM:-linux/amd64}"
 BASE_IMAGE="${LIWD_BASE_IMAGE:-fedora:45}"
 

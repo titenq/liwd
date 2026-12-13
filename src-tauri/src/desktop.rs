@@ -269,7 +269,12 @@ pub async fn start_desktop(
                 GetKeyState(0x90) & 1 != 0
             };
             let _ = numlock_on;
-            let _ = write!(stdin, "{}", start_script_for(&current_distro_id));
+            let script = format!(
+                "LIWD_USERNAME={}\n{}",
+                crate::wsl::shell_quote(&username),
+                start_script_for(&current_distro_id)
+            );
+            let _ = write!(stdin, "{}", script);
         }
 
         let destination_address: std::net::SocketAddr = destination

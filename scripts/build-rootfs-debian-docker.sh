@@ -131,6 +131,7 @@ RUN printf '%s\n' \
       -e 's/^#ls_title=.*/ls_title=Debian/' \
       -e 's/^#hidelogwindow=.*/hidelogwindow=true/' \
       /etc/xrdp/xrdp.ini \
+ && sed -i 's/^autorun=.*/autorun=Xorg/' /etc/xrdp/xrdp.ini \
  && systemctl disable xrdp xrdp-sesman || true \
  && systemctl mask NetworkManager ModemManager || true
 

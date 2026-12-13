@@ -122,6 +122,7 @@ RUN printf '%s\n' \
       > /etc/xrdp/startwm.sh \
  && chmod +x /etc/xrdp/startwm.sh \
  && adduser xrdp ssl-cert \
+ && sed -i 's/^autorun=.*/autorun=Xorg/' /etc/xrdp/xrdp.ini \
  && systemctl disable xrdp xrdp-sesman || true
 
 COPY fonts/ /usr/share/fonts/truetype/jetbrains-mono/

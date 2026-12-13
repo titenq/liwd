@@ -47,6 +47,14 @@ import "./App.css";
 
 const USERNAME_STORAGE_KEY = "liwd-username";
 
+function saveUsername(username: string) {
+  try {
+    window.localStorage.setItem(USERNAME_STORAGE_KEY, username);
+  } catch {
+    // Prefill is a convenience only.
+  }
+}
+
 function loadUsername(): string {
   try {
     return window.localStorage.getItem(USERNAME_STORAGE_KEY) ?? "";
@@ -163,6 +171,22 @@ function EyeIcon({ visible }: { visible: boolean }) {
   );
 }
 
+
+// Backend errors arrive in English. Show them only when the interface
+// is in English; otherwise show a localized generic message instead of
+// mixing languages on screen.
+function errorMessage(err: unknown, language: string, fallback: string): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (language === "en") {
+    return message;
+  }
+  // Messages already localized by the backend pass through.
+  if (/[áàâãéêíóôõúçñ¡¿]/i.test(message)) {
+    return message;
+  }
+  return fallback;
+}
+
 function App() {
   const { t, i18n } = useTranslation();
   const [assessment, setAssessment] = useState<WslAssessment | null>(null);
@@ -202,7 +226,7 @@ function App() {
     try {
       setAssessment(await assessWsl());
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, i18n.language, t("genericError")));
     } finally {
       setLoading(false);
     }
@@ -254,7 +278,7 @@ function App() {
       await installWsl2();
       await check();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, i18n.language, t("genericError")));
     } finally {
       setInstalling(false);
     }
@@ -298,6 +322,7 @@ function App() {
         }
         const rootfsPath = await downloadRootfs(distro);
         const distroName = `LiWD-${distro.id[0].toUpperCase()}${distro.id.slice(1)}-${distro.version.replace(/\./g, "-")}`;
+        saveUsername(username);
         await importDistro(
           username,
           password,
@@ -311,7 +336,7 @@ function App() {
         setEnteringDistroName(distroName);
         await check();
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorMessage(err, i18n.language, t("genericError")));
       } finally {
         stopListening?.();
         setInstallPercent(null);
@@ -329,7 +354,7 @@ function App() {
         await action();
         await check();
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorMessage(err, i18n.language, t("genericError")));
       } finally {
         setRepairing(false);
       }
@@ -350,6 +375,7 @@ function App() {
 
       setStartingDesktop(true);
       setError(null);
+      saveUsername(username);
       try {
         setConnection(
           await startDesktop(username, password, enteringDistroName ?? "LiWD"),
@@ -357,7 +383,7 @@ function App() {
         setDesktopRunning(true);
         setOpenMenu(null);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorMessage(err, i18n.language, t("genericError")));
       } finally {
         setStartingDesktop(false);
       }
@@ -374,7 +400,7 @@ function App() {
       setConnection(null);
       setPassword("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, i18n.language, t("genericError")));
     } finally {
       setStoppingDesktop(false);
     }
@@ -394,7 +420,7 @@ function App() {
       setDistroChosen(false);
       await check();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, i18n.language, t("genericError")));
     } finally {
       setUninstalling(false);
     }

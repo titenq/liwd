@@ -321,7 +321,7 @@ pub fn windows_languages() -> Vec<String> {
 /// `bash -s` through stdin. The password therefore never appears in a
 /// command-line argument or process listing.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn shell_quote(value: &str) -> String {
+pub(crate) fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
@@ -346,7 +346,7 @@ fn configure_user_script(
         shell_quote(password),
         r#"
 LIWD_GROUPS=""
-for LIWD_GROUP in adm cdrom sudo wheel dip plugdev; do
+for LIWD_GROUP in adm cdrom sudo wheel dip plugdev render video; do
   if getent group "$LIWD_GROUP" >/dev/null; then
     LIWD_GROUPS="${LIWD_GROUPS:+$LIWD_GROUPS,}$LIWD_GROUP"
   fi
@@ -391,7 +391,7 @@ install -d /etc/dconf/db/local.d
 printf '[org/gnome/desktop/input-sources]\nsources=[(%s, %s)]\n' "'xkb'" "'$LIWD_KEYBOARD_LAYOUT'" > /etc/dconf/db/local.d/00-liwd-keyboard
 dconf update 2>/dev/null || true
 chown -R "$LIWD_USERNAME:$LIWD_USERNAME" "/home/$LIWD_USERNAME"
-if [ -f /etc/arch-release ]; then
+if [ -f /etc/arch-release ] || [ -f /etc/fedora-release ]; then
   locale-gen >/dev/null 2>&1 || true
   su - "$LIWD_USERNAME" -c "XDG_RUNTIME_DIR=/run/user/$(id -u "$LIWD_USERNAME") gsettings set org.gnome.desktop.input-sources sources \"[('xkb', '$LIWD_KEYBOARD_LAYOUT')]\"" >/dev/null 2>&1 || true
   LIWD_UID=$(id -u "$LIWD_USERNAME")
