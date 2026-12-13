@@ -165,9 +165,9 @@ RUN rm -rf \
       /tmp/* \
       /var/cache/apt/archives/*.deb \
       /var/log/* \
+      /var/tmp/* \
  && install -o xrdp -g xrdp -m 644 /dev/null /var/log/xrdp.log \
  && install -o xrdp -g xrdp -m 644 /dev/null /var/log/xrdp-sesman.log \
-      /var/tmp/* \
  && : > /etc/machine-id \
  && rm -f /var/lib/dbus/machine-id \
  && { rm -f /etc/hostname /etc/resolv.conf || true; } \
