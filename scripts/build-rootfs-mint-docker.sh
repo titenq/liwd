@@ -109,6 +109,49 @@ RUN if [ -f /etc/linuxmint/info ]; then \
         /etc/linuxmint/info; \
     fi
 
+# The Docker base image keeps the Ubuntu identity files. Write the
+# Linux Mint 27 identity the real installation ships, keeping the
+# Ubuntu base codename for third-party repositories.
+RUN printf '%s\n' \
+      'DISTRIB_ID=LinuxMint' \
+      'DISTRIB_RELEASE=27' \
+      'DISTRIB_CODENAME=adrien' \
+      'DISTRIB_DESCRIPTION="Linux Mint 27"' \
+      > /etc/lsb-release \
+ && printf '%s\n' \
+      'NAME="Linux Mint"' \
+      'VERSION="27 (Adrien)"' \
+      'ID=linuxmint' \
+      'ID_LIKE="ubuntu debian"' \
+      'PRETTY_NAME="Linux Mint 27"' \
+      'VERSION_ID="27"' \
+      'HOME_URL="https://www.linuxmint.com/"' \
+      'SUPPORT_URL="https://forums.linuxmint.com/"' \
+      'BUG_REPORT_URL="https://github.com/linuxmint/linuxmint/issues"' \
+      'VERSION_CODENAME=adrien' \
+      'UBUNTU_CODENAME=resolute' \
+      'LOGO=ubuntu-logo' \
+      > /etc/os-release \
+ && mkdir -p /etc/upstream-release \
+ && printf '%s\n' \
+      'DISTRIB_ID=Ubuntu' \
+      'DISTRIB_RELEASE=26.04' \
+      'DISTRIB_CODENAME=resolute' \
+      'DISTRIB_DESCRIPTION="Ubuntu 26.04.1 LTS"' \
+      > /etc/upstream-release/lsb-release
+
+# Ctrl+Alt+T opens the terminal, as in a real Linux Mint installation.
+RUN mkdir -p /etc/dconf/db/local.d /etc/dconf/profile \
+ && printf '%s\n' \
+      'user-db:user' \
+      'system-db:local' \
+      > /etc/dconf/profile/user \
+ && printf '%s\n' \
+      '[org/cinnamon/desktop/keybindings/media-keys]' \
+      "terminal=['<Primary><Alt>t']" \
+      > /etc/dconf/db/local.d/00-liwd \
+ && dconf update
+
 # xrdp login screen in Linux Mint colors, with the keyboard layout
 # chosen at registration applied to the Cinnamon session. NetworkManager only
 # asks for authentication in WSL, where it manages nothing.

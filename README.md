@@ -19,7 +19,7 @@ deleted after installing, so it does not take up disk space.
 ## Download
 
 Download the Windows installer:
-[LiWD_0.2.0_x64-setup.exe](https://github.com/titenq/liwd/releases/download/v0.2.0/LiWD_0.2.0_x64-setup.exe)
+[LiWD_0.3.0_x64-setup.exe](https://github.com/titenq/liwd/releases/download/v0.3.0/LiWD_0.3.0_x64-setup.exe)
 
 Run it, pick your Linux, and follow the LiWD setup. All versions are on
 [GitHub Releases](https://github.com/titenq/liwd/releases).
@@ -30,7 +30,7 @@ Run it, pick your Linux, and follow the LiWD setup. All versions are on
 | --- | --- | --- |
 | Ubuntu | 26.04 | GNOME |
 | Debian | 13.8 | KDE Plasma 6 |
-| Linux Mint | 22.3 | Cinnamon |
+| Linux Mint | 27 | Cinnamon |
 | Kali Linux | 2026.3 | Xfce |
 | Fedora | 45 | Xfce |
 | Arch Linux | Rolling | GNOME |
@@ -42,7 +42,7 @@ installed distribution has its own user and its own files.
 | --- | --- |
 | ![Ubuntu desktop](assets/screenshots/ubuntu-desktop.png) | ![Debian desktop](assets/screenshots/debian-desktop.png) |
 
-| Linux Mint 22.3 | Kali Linux 2026.3 |
+| Linux Mint 27 | Kali Linux 2026.3 |
 | --- | --- |
 | ![Linux Mint desktop](assets/screenshots/mint-desktop.png) | ![Kali Linux desktop](assets/screenshots/kali-desktop.png) |
 
