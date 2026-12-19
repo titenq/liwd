@@ -83,12 +83,16 @@ export function importDistro(
  * Downloads the chosen rootfs with progress and SHA-256 verification.
  * Returns the local path of the verified file.
  */
-export function downloadRootfs(distro: Distro): Promise<string> {
+export function downloadRootfs(
+  distro: Distro,
+  language: SupportedLanguage,
+): Promise<string> {
   return invoke<string>("download_rootfs", {
     url: distro.downloadUrl,
     sha256: distro.sha256,
     sizeBytes: distro.sizeBytes,
     parts: distro.parts ?? [],
+    language,
   });
 }
 
@@ -112,11 +116,18 @@ export function uninstallDistro(distroName: string): Promise<void> {
 }
 
 /**
- * Opens the distribution home folder in Windows Explorer, so the user
- * can copy files out before an older version is replaced.
+ * Opens the user's home folder in Windows Explorer, so the user can
+ * copy files out before an older version is replaced. Without a known
+ * username the backend opens the distribution home folder instead.
  */
-export function openDistroHome(distroName: string): Promise<void> {
-  return invoke<void>("open_distro_home", { distroName });
+export function openDistroHome(
+  distroName: string,
+  username?: string,
+): Promise<void> {
+  return invoke<void>("open_distro_home", {
+    distroName,
+    username: username ?? null,
+  });
 }
 
 /** Progress update emitted by the backend while Linux is installed. */

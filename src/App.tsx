@@ -359,7 +359,7 @@ function App() {
         if (!distro) {
           throw new Error(t("distroUnavailable"));
         }
-        const rootfsPath = await downloadRootfs(distro);
+        const rootfsPath = await downloadRootfs(distro, language);
         const distroName = wslDistroName(distro.id, distro.version);
         if (replacingName) {
           await uninstallDistro(replacingName);
@@ -872,7 +872,12 @@ function App() {
                     <button
                       className="secondary-button"
                       onClick={() =>
-                        void openDistroHome(pendingReplace.installed.name)
+                        void openDistroHome(
+                          pendingReplace.installed.name,
+                          /^[a-z_][a-z0-9_-]{0,31}$/.test(username)
+                            ? username
+                            : undefined,
+                        )
                       }
                       type="button"
                     >

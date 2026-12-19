@@ -59,6 +59,15 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes \
       iproute2 \
       iputils-ping \
       mint-meta-cinnamon \
+      mint-meta-core \
+      mint-info-cinnamon \
+      mint-artwork \
+      mint-backgrounds-wallpapers \
+      gnome-terminal \
+      xed \
+      xviewer \
+      xreader \
+      pix \
       xrdp \
       xorgxrdp \
       pipewire \
@@ -95,6 +104,7 @@ RUN useradd -m -s /bin/bash -G adm,cdrom,sudo,dip,plugdev liwduser \
 RUN if [ -f /etc/linuxmint/info ]; then \
       sed -i \
         -e 's/^EDITION=.*/EDITION="Cinnamon"/' \
+        -e 's/^DESKTOP=.*/DESKTOP=Cinnamon/' \
         -e 's/^GRUB_TITLE=.*/GRUB_TITLE=Linux Mint 27 Cinnamon/' \
         /etc/linuxmint/info; \
     fi
@@ -145,8 +155,11 @@ RUN printf '%s\n' \
       > /etc/wsl.conf
 
 # Final cleanup: caches, logs, and identifiers that must be unique in
-# each installation.
-RUN rm -rf \
+# each installation. The base image user (ubuntu) is not part of a
+# Linux Mint installation, so its account and home folder go too.
+RUN userdel -r ubuntu 2>/dev/null || true \
+ && rm -rf /home/ubuntu \
+ && rm -rf \
       /root/.cache/* \
       /tmp/* \
       /var/cache/apt/archives/*.deb \
