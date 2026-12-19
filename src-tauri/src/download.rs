@@ -135,6 +135,31 @@ fn emit_progress(app: &tauri::AppHandle, percent: u8) {
     );
 }
 
+/// Localized message when the rootfs download fails, for example with
+/// no internet connection or a connection that drops mid-download. The
+/// partial file is kept, so trying again resumes where it stopped.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn download_failed_message(language: &str) -> String {
+    match language {
+        "pt-BR" => "O download falhou. Verifique sua conexão com a internet e tente de novo. O download continua de onde parou.",
+        "es" => "La descarga falló. Comprueba tu conexión a internet e inténtalo de nuevo. La descarga continúa donde se detuvo.",
+        _ => "Download failed. Check your internet connection and try again. The download resumes where it stopped.",
+    }
+    .to_string()
+}
+
+/// Localized message when the downloaded rootfs does not match its
+/// expected SHA-256.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn download_corrupted_message(language: &str) -> String {
+    match language {
+        "pt-BR" => "O arquivo baixado está corrompido. Tente de novo.",
+        "es" => "El archivo descargado está dañado. Inténtalo de nuevo.",
+        _ => "The downloaded file is corrupted. Please try again.",
+    }
+    .to_string()
+}
+
 /// Downloads the chosen rootfs and returns its local path.
 ///
 /// Runs off the main thread: a synchronous command would freeze the
@@ -146,10 +171,11 @@ pub fn download_rootfs(
     sha256: String,
     size_bytes: u64,
     parts: Vec<DownloadPart>,
+    language: String,
 ) -> Result<String, String> {
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (app, url, sha256, size_bytes, parts);
+        let _ = (app, url, sha256, size_bytes, parts, language);
         Err("Rootfs download is only available on Windows.".to_string())
     }
 
@@ -211,10 +237,7 @@ pub fn download_rootfs(
                         .map_err(|err| format!("Download failed: {err}"))?
                     {
                         if !status.success() {
-                            return Err(
-                                "Download failed. Check your connection and try again."
-                                    .to_string(),
-                            );
+                            return Err(download_failed_message(&language));
                         }
                         break;
                     }
@@ -234,10 +257,7 @@ pub fn download_rootfs(
                     != part.sha256.to_ascii_lowercase()
                 {
                     let _ = std::fs::remove_file(&part_partial);
-                    return Err(
-                        "The downloaded file is corrupted. Please try again."
-                            .to_string(),
-                    );
+                    return Err(download_corrupted_message(&language));
                 }
                 if part_path.exists() {
                     std::fs::remove_file(&part_path).map_err(|err| {
@@ -280,7 +300,7 @@ pub fn download_rootfs(
         if sha256_of(&partial_path)? != expected {
             let _ = std::fs::remove_file(&partial_path);
             return Err(
-                "The downloaded file is corrupted. Please try again.".to_string(),
+                download_corrupted_message(&language),
             );
         }
 
@@ -321,6 +341,17 @@ mod tests {
         assert_eq!(download_percent(0, 100), 0);
         assert_eq!(download_percent(50, 100), 30);
         assert_eq!(download_percent(200, 100), 60);
+    }
+
+    #[test]
+    fn download_messages_are_localized() {
+        assert!(download_failed_message("en").contains("internet connection"));
+        assert!(download_failed_message("pt-BR").contains("conexão com a internet"));
+        assert!(download_failed_message("es").contains("conexión a internet"));
+        assert!(download_failed_message("fr").contains("internet connection"));
+        assert!(download_corrupted_message("pt-BR").contains("corrompido"));
+        assert!(download_corrupted_message("es").contains("dañado"));
+        assert!(download_corrupted_message("en").contains("corrupted"));
     }
 
     #[test]

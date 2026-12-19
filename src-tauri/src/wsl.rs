@@ -15,9 +15,9 @@ use serde::Serialize;
 #[cfg(target_os = "windows")]
 use tauri::{Emitter, Manager};
 
-use crate::setup::{locale_for_language, validate_setup};
 #[cfg(target_os = "windows")]
 use crate::setup::xkb_layout_for_windows_klid;
+use crate::setup::{locale_for_language, validate_setup, validate_username};
 use crate::wsl_detect::{classify, decode_wsl_output, DistroInfo, WslAssessment};
 
 /// Runs a console program without flashing a terminal window.
@@ -866,13 +866,23 @@ pub fn uninstall_distro(distro_name: String) -> Result<(), String> {
 /// LiWD would never have created. The name comes from the frontend,
 /// so it is validated before it reaches a command argument.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn distro_home_unc(distro_name: &str) -> Option<String> {
+fn distro_home_unc(distro_name: &str, username: Option<&str>) -> Option<String> {
     let valid = distro_name == "LiWD"
         || (distro_name.starts_with("LiWD-")
             && distro_name
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.'));
-    valid.then(|| format!(r"\\wsl.localhost\{distro_name}\home"))
+    if !valid {
+        return None;
+    }
+    // A known username opens that user's folder directly. An unknown or
+    // invalid one falls back to the distribution home folder.
+    match username {
+        Some(username) if validate_username(username).is_ok() => Some(format!(
+            r"\\wsl.localhost\{distro_name}\home\{username}"
+        )),
+        _ => Some(format!(r"\\wsl.localhost\{distro_name}\home")),
+    }
 }
 
 /// Tauri command behind "Open my files" in the replace flow.
@@ -880,16 +890,19 @@ fn distro_home_unc(distro_name: &str) -> Option<String> {
 /// Opens the distribution home folder in Windows Explorer so the user
 /// can copy files out before an older version is replaced.
 #[tauri::command]
-pub fn open_distro_home(distro_name: String) -> Result<(), String> {
+pub fn open_distro_home(
+    distro_name: String,
+    username: Option<String>,
+) -> Result<(), String> {
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = distro_name;
+        let _ = (distro_name, username);
         Err("Opening Linux files is only available on Windows.".to_string())
     }
 
     #[cfg(target_os = "windows")]
     {
-        let path = distro_home_unc(&distro_name)
+        let path = distro_home_unc(&distro_name, username.as_deref())
             .ok_or_else(|| "Unknown LiWD distribution.".to_string())?;
         Command::new("explorer.exe")
             .arg(&path)
@@ -1061,16 +1074,29 @@ mod tests {
     #[test]
     fn distro_home_unc_accepts_only_liwd_names() {
         assert_eq!(
-            distro_home_unc("LiWD-Linux-mint-22-3").as_deref(),
+            distro_home_unc("LiWD-Linux-mint-22-3", None).as_deref(),
             Some(r"\\wsl.localhost\LiWD-Linux-mint-22-3\home")
         );
         assert_eq!(
-            distro_home_unc("LiWD").as_deref(),
+            distro_home_unc("LiWD-Linux-mint-22-3", Some("titenq")).as_deref(),
+            Some(r"\\wsl.localhost\LiWD-Linux-mint-22-3\home\titenq")
+        );
+        assert_eq!(
+            distro_home_unc("LiWD", None).as_deref(),
             Some(r"\\wsl.localhost\LiWD\home")
         );
-        assert_eq!(distro_home_unc("Ubuntu"), None);
-        assert_eq!(distro_home_unc("LiWD-..\\evil"), None);
-        assert_eq!(distro_home_unc("LiWD x"), None);
+        // Invalid usernames fall back to the home folder, never escape it.
+        assert_eq!(
+            distro_home_unc("LiWD", Some("..\\evil")).as_deref(),
+            Some(r"\\wsl.localhost\LiWD\home")
+        );
+        assert_eq!(
+            distro_home_unc("LiWD", Some("root")).as_deref(),
+            Some(r"\\wsl.localhost\LiWD\home")
+        );
+        assert_eq!(distro_home_unc("Ubuntu", Some("titenq")), None);
+        assert_eq!(distro_home_unc("LiWD-..\\evil", None), None);
+        assert_eq!(distro_home_unc("LiWD x", None), None);
     }
 
     #[test]
