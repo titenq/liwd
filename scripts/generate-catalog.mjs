@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const tag = process.argv[2] ?? "v0.2.0";
+const tag = process.argv[2] ?? "v0.3.0";
 const local = process.env.LIWD_CATALOG_LOCAL === "1";
 const catalogPath = join(root, "src", "catalog.json");
 
@@ -41,9 +41,9 @@ const definitions = [
   {
     id: "linux-mint",
     name: "Linux Mint",
-    version: "22.3",
-    rootfsFile: "liwd-mint-22-3.tar.gz",
-    assetName: "liwd-mint-22-3.tar.gz",
+    version: "27",
+    rootfsFile: "liwd-mint-27.tar.gz",
+    assetName: "liwd-mint-27.tar.gz",
   },
   {
     id: "arch",

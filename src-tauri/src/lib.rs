@@ -26,6 +26,8 @@ pub fn run() {
             wsl::convert_distro_to_v2,
             wsl::import_distro,
             wsl::install_wsl2,
+            wsl::open_distro_home,
+            wsl::open_releases_page,
             wsl::set_default_version2,
             wsl::uninstall_distro,
             wsl::windows_languages,

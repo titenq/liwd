@@ -8,15 +8,15 @@
 #   chmod +x scripts/build-rootfs-mint-docker.sh
 #   ./scripts/build-rootfs-mint-docker.sh
 #
-# Default output: dist/liwd-mint-22-3.tar.gz
+# Default output: dist/liwd-mint-27.tar.gz
 # Do not commit that file. Keep it out of Git with dist/ in .gitignore.
 
 set -euo pipefail
 
-OUT="${1:-dist/liwd-mint-22-3.tar.gz}"
+OUT="${1:-dist/liwd-mint-27.tar.gz}"
 IMAGE="${LIWD_ROOTFS_IMAGE:-liwd-rootfs-mint:dev}"
 PLATFORM="${LIWD_PLATFORM:-linux/amd64}"
-BASE_IMAGE="${LIWD_BASE_IMAGE:-linuxmintd/mint22.3-amd64}"
+BASE_IMAGE="${LIWD_BASE_IMAGE:-linuxmintd/mint27-amd64}"
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "Docker was not found in PATH." >&2
@@ -42,27 +42,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ROOTFS_FILES=(
-  public/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf
-  public/fonts/jetbrains-mono/JetBrainsMono-Medium.ttf
-  public/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf
-  public/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf
-)
-for file in "${ROOTFS_FILES[@]}"; do
-  if [ ! -f "$file" ]; then
-    echo "Missing required file: $file" >&2
-    echo "Run this script from the root of the liwd project." >&2
-    exit 1
-  fi
-done
-mkdir -p "$BUILD_CONTEXT/fonts"
-cp public/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf "$BUILD_CONTEXT/fonts/"
-cp public/fonts/jetbrains-mono/JetBrainsMono-Medium.ttf "$BUILD_CONTEXT/fonts/"
-cp public/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf "$BUILD_CONTEXT/fonts/"
-cp public/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf "$BUILD_CONTEXT/fonts/"
-
 cat > "$BUILD_CONTEXT/Dockerfile" <<'DOCKERFILE'
-ARG BASE_IMAGE=linuxmintd/mint22.3-amd64
+ARG BASE_IMAGE=linuxmintd/mint27-amd64
 FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -114,7 +95,7 @@ RUN useradd -m -s /bin/bash -G adm,cdrom,sudo,dip,plugdev liwduser \
 RUN if [ -f /etc/linuxmint/info ]; then \
       sed -i \
         -e 's/^EDITION=.*/EDITION="Cinnamon"/' \
-        -e 's/^GRUB_TITLE=.*/GRUB_TITLE=Linux Mint 22.3 Cinnamon/' \
+        -e 's/^GRUB_TITLE=.*/GRUB_TITLE=Linux Mint 27 Cinnamon/' \
         /etc/linuxmint/info; \
     fi
 
@@ -141,10 +122,6 @@ RUN printf '%s\n' \
  && sed -i 's/^autorun=.*/autorun=Xorg/' /etc/xrdp/xrdp.ini \
  && systemctl disable xrdp xrdp-sesman || true \
  && systemctl mask NetworkManager ModemManager || true
-
-COPY fonts/ /usr/share/fonts/truetype/jetbrains-mono/
-RUN chmod 644 /usr/share/fonts/truetype/jetbrains-mono/*.ttf \
- && fc-cache -f >/dev/null
 
 # WSL configuration for the imported distribution. The installer updates
 # [user] default to the final user.

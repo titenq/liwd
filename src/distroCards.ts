@@ -32,7 +32,7 @@ export const distroCards: DistroCard[] = [
   {
     id: "linux-mint",
     name: "Linux Mint",
-    version: "22.3",
+    version: "27",
     logo: linuxMintLogo,
     available: true,
   },

@@ -136,7 +136,10 @@ fn emit_progress(app: &tauri::AppHandle, percent: u8) {
 }
 
 /// Downloads the chosen rootfs and returns its local path.
-#[tauri::command]
+///
+/// Runs off the main thread: a synchronous command would freeze the
+/// window for the whole download (issue #2).
+#[tauri::command(async)]
 pub fn download_rootfs(
     app: tauri::AppHandle,
     url: String,

@@ -539,7 +539,7 @@ fn ensure_enough_free_space(path: &Path, language: &str) -> Result<(), String> {
         let required = format_gib(REQUIRED_FREE_BYTES);
         let available = format_gib(available_bytes);
         Err(match language {
-            "pt" => format!(
+            "pt-BR" => format!(
                 "Espaço livre insuficiente no disco. O LiWD precisa de pelo menos {required} GiB livres, mas só há {available} GiB disponíveis. Libere espaço e tente de novo."
             ),
             "es" => format!(
@@ -562,9 +562,37 @@ fn cleanup_failed_import(install_dir: &Path, distro_name: &str) {
     let _ = std::fs::remove_dir_all(install_dir);
 }
 
+/// Localized guidance when WSL refuses to start because its kernel
+/// component is outdated (issue #2), or None for any other failure.
+///
+/// The Windows message itself is localized, so detection uses the
+/// stable parts: the error code and the aka.ms link Microsoft prints.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn wsl_kernel_update_message(detail: &str, language: &str) -> Option<String> {
+    let lower = detail.to_ascii_lowercase();
+    let outdated = lower.contains("0x800701bc")
+        || lower.contains("0x1bc")
+        || lower.contains("aka.ms/wsl2kernel")
+        || lower.contains("kernel component");
+    if !outdated {
+        return None;
+    }
+    Some(
+        match language {
+            "pt-BR" => "O kernel do WSL 2 está desatualizado. Abra o PowerShell como administrador, rode wsl --update, reinicie o Windows e tente de novo.",
+            "es" => "El kernel de WSL 2 está desactualizado. Abre PowerShell como administrador, ejecuta wsl --update, reinicia Windows e inténtalo de nuevo.",
+            _ => "The WSL 2 kernel is outdated. Open PowerShell as administrator, run wsl --update, restart Windows, and try again.",
+        }
+        .to_string(),
+    )
+}
+
 /// Tauri command behind the setup form: import the LiWD rootfs into WSL 2
 /// and create the Linux user chosen by the user.
-#[tauri::command]
+///
+/// Runs off the main thread: a synchronous command would freeze the
+/// window for the whole import (issue #2).
+#[tauri::command(async)]
 pub fn import_distro(
     app: tauri::AppHandle,
     username: String,
@@ -658,9 +686,13 @@ pub fn import_distro(
                 if detail.trim().is_empty() {
                     detail = decode_wsl_output(&output.stderr);
                 }
-                Err(format!(
-                    "Could not import the LiWD distribution. {}",
-                    detail.trim()
+                Err(wsl_kernel_update_message(&detail, &language).unwrap_or_else(
+                    || {
+                        format!(
+                            "Could not import the LiWD distribution. {}",
+                            detail.trim()
+                        )
+                    },
                 ))
             }
         })();
@@ -701,10 +733,13 @@ pub fn import_distro(
                 if detail.trim().is_empty() {
                     detail = decode_wsl_output(&output.stderr);
                 }
-                return Err(format!(
-                    "Could not configure the Linux user. {}",
-                    detail.trim()
-                ));
+                return Err(wsl_kernel_update_message(&detail, &language)
+                    .unwrap_or_else(|| {
+                        format!(
+                            "Could not configure the Linux user. {}",
+                            detail.trim()
+                        )
+                    }));
             }
 
             Ok(())
@@ -823,6 +858,64 @@ pub fn uninstall_distro(distro_name: String) -> Result<(), String> {
             }
         }
 
+        Ok(())
+    }
+}
+
+/// Explorer path of a distribution home folder, or None for a name
+/// LiWD would never have created. The name comes from the frontend,
+/// so it is validated before it reaches a command argument.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn distro_home_unc(distro_name: &str) -> Option<String> {
+    let valid = distro_name == "LiWD"
+        || (distro_name.starts_with("LiWD-")
+            && distro_name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.'));
+    valid.then(|| format!(r"\\wsl.localhost\{distro_name}\home"))
+}
+
+/// Tauri command behind "Open my files" in the replace flow.
+///
+/// Opens the distribution home folder in Windows Explorer so the user
+/// can copy files out before an older version is replaced.
+#[tauri::command]
+pub fn open_distro_home(distro_name: String) -> Result<(), String> {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = distro_name;
+        Err("Opening Linux files is only available on Windows.".to_string())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let path = distro_home_unc(&distro_name)
+            .ok_or_else(|| "Unknown LiWD distribution.".to_string())?;
+        Command::new("explorer.exe")
+            .arg(&path)
+            .spawn()
+            .map_err(|err| format!("Could not open {path}: {err}"))?;
+        Ok(())
+    }
+}
+
+/// Tauri command behind the update notice download button.
+///
+/// Opens the fixed LiWD releases page in the default browser. The URL
+/// is not taken from the frontend.
+#[tauri::command]
+pub fn open_releases_page() -> Result<(), String> {
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Opening the releases page is only available on Windows.".to_string())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer.exe")
+            .arg("https://github.com/titenq/liwd/releases/latest")
+            .spawn()
+            .map_err(|err| format!("Could not open the releases page: {err}"))?;
         Ok(())
     }
 }
@@ -963,5 +1056,36 @@ mod tests {
             .and_then(|parent| parent.file_name())
             .and_then(|name| name.to_str())
             == Some("LiWD"));
+    }
+
+    #[test]
+    fn distro_home_unc_accepts_only_liwd_names() {
+        assert_eq!(
+            distro_home_unc("LiWD-Linux-mint-22-3").as_deref(),
+            Some(r"\\wsl.localhost\LiWD-Linux-mint-22-3\home")
+        );
+        assert_eq!(
+            distro_home_unc("LiWD").as_deref(),
+            Some(r"\\wsl.localhost\LiWD\home")
+        );
+        assert_eq!(distro_home_unc("Ubuntu"), None);
+        assert_eq!(distro_home_unc("LiWD-..\\evil"), None);
+        assert_eq!(distro_home_unc("LiWD x"), None);
+    }
+
+    #[test]
+    fn kernel_update_message_matches_code_and_link() {
+        let detail = "WSL 2 requires an update to its kernel component. \
+                      For information please visit https://aka.ms/wsl2kernel";
+        assert!(wsl_kernel_update_message(detail, "en")
+            .unwrap()
+            .contains("wsl --update"));
+        assert!(wsl_kernel_update_message("Error: 0x800701bc", "pt-BR")
+            .unwrap()
+            .contains("desatualizado"));
+        assert!(wsl_kernel_update_message("Error: 0x1bc", "es")
+            .unwrap()
+            .contains("desactualizado"));
+        assert_eq!(wsl_kernel_update_message("Access is denied.", "en"), None);
     }
 }

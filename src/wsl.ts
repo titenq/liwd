@@ -111,6 +111,14 @@ export function uninstallDistro(distroName: string): Promise<void> {
   return invoke<void>("uninstall_distro", { distroName });
 }
 
+/**
+ * Opens the distribution home folder in Windows Explorer, so the user
+ * can copy files out before an older version is replaced.
+ */
+export function openDistroHome(distroName: string): Promise<void> {
+  return invoke<void>("open_distro_home", { distroName });
+}
+
 /** Progress update emitted by the backend while Linux is installed. */
 export interface InstallProgress {
   percent: number;
@@ -138,4 +146,9 @@ export function onInstallProgress(
       stage: event.payload.stage,
     });
   });
+}
+
+/** Opens the LiWD releases page in the default browser. */
+export function openReleasesPage(): Promise<void> {
+  return invoke<void>("open_releases_page");
 }

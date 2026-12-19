@@ -21,6 +21,8 @@ import {
   importDistro,
   installWsl2,
   onInstallProgress,
+  openDistroHome,
+  openReleasesPage,
   setDefaultVersion2,
   uninstallDistro,
   windowsLanguages,
@@ -40,8 +42,14 @@ import {
   type SupportedLanguage,
 } from "./i18n";
 import { distros } from "./catalog";
-import { distroCards } from "./distroCards";
+import { distroCards, type DistroCard } from "./distroCards";
+import {
+  installedDistroForCard,
+  wslDistroName,
+  type InstalledDistro,
+} from "./distroInstall";
 import type { DistroId } from "./distros";
+import { fetchLatestVersion, isNewerVersion } from "./updateCheck";
 import liwdMascot from "./assets/liwd-mascot.png";
 import "./App.css";
 
@@ -211,7 +219,8 @@ function App() {
     label: string;
   } | null>(null);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [appVersion, setAppVersion] = useState("0.2.0");
+  const [appVersion, setAppVersion] = useState("0.3.0");
+  const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const [selectedDistroId, setSelectedDistroId] =
     useState<DistroId>("ubuntu");
   const [distroChosen, setDistroChosen] = useState(false);
@@ -219,6 +228,19 @@ function App() {
   const [enteringDistroName, setEnteringDistroName] = useState<
     string | null
   >(null);
+  const [enteringVersion, setEnteringVersion] = useState<string | null>(
+    null,
+  );
+  // Older installed version waiting on the enter-or-replace choice, then
+  // on the erase warning. replacingName is set only after the warning
+  // is confirmed: the old system is uninstalled in setup(), after the
+  // new rootfs download is verified, never before.
+  const [pendingReplace, setPendingReplace] = useState<{
+    card: DistroCard;
+    installed: InstalledDistro;
+    warned: boolean;
+  } | null>(null);
+  const [replacingName, setReplacingName] = useState<string | null>(null);
 
   // Passwords are never kept between screens or distributions. Only
   // the username is remembered, for prefill.
@@ -275,9 +297,16 @@ function App() {
 
   useEffect(() => {
     void getVersion()
-      .then(setAppVersion)
+      .then(async (version) => {
+        setAppVersion(version);
+        const latest = await fetchLatestVersion();
+        if (latest && isNewerVersion(version, latest)) {
+          setUpdateVersion(latest);
+        }
+      })
       .catch(() => {
-        // Keep the fallback version shown in About.
+        // Keep the fallback version shown in About. The update check
+        // is best effort and never blocks the app.
       });
   }, []);
 
@@ -331,7 +360,11 @@ function App() {
           throw new Error(t("distroUnavailable"));
         }
         const rootfsPath = await downloadRootfs(distro);
-        const distroName = `LiWD-${distro.id[0].toUpperCase()}${distro.id.slice(1)}-${distro.version.replace(/\./g, "-")}`;
+        const distroName = wslDistroName(distro.id, distro.version);
+        if (replacingName) {
+          await uninstallDistro(replacingName);
+          setReplacingName(null);
+        }
         saveUsername(username);
         await importDistro(
           username,
@@ -342,6 +375,7 @@ function App() {
         );
         clearPasswords();
         setEnteringDistroName(distroName);
+        setEnteringVersion(distro.version);
         await check();
       } catch (err) {
         setError(errorMessage(err, i18n.language, t("genericError")));
@@ -351,7 +385,16 @@ function App() {
         setImporting(false);
       }
     },
-    [check, clearPasswords, confirmPassword, password, selectedDistroId, t, username],
+    [
+      check,
+      clearPasswords,
+      confirmPassword,
+      password,
+      replacingName,
+      selectedDistroId,
+      t,
+      username,
+    ],
   );
 
   const repair = useCallback(
@@ -459,7 +502,7 @@ function App() {
     (card) => card.id === selectedDistroId,
   );
   const selectedDistroLabel = selectedCard
-    ? `${selectedCard.name} ${selectedCard.version}`
+    ? `${selectedCard.name} ${enteringVersion ?? selectedCard.version}`
     : "Linux";
 
   const heading = isReady
@@ -608,6 +651,20 @@ function App() {
           </section>
 
           <section className="content-panel">
+            {updateVersion && (
+              <div className="update-banner" role="status">
+                <span>
+                  {t("updateAvailable", { version: updateVersion })}
+                </span>
+                <button
+                  className="secondary-button"
+                  onClick={() => void openReleasesPage()}
+                  type="button"
+                >
+                  {t("downloadUpdate")}
+                </button>
+              </div>
+            )}
             <div className="content-header">
               <div>
                 <h1>
@@ -647,12 +704,11 @@ function App() {
 
             <div className="distro-grid" role="group">
               {distroCards.map((card) => {
-                const installedName = assessment?.distros.find(
-                  (distro) =>
-                    distro.name ===
-                      `LiWD-${card.id[0].toUpperCase()}${card.id.slice(1)}-${card.version.replace(/\./g, "-")}` ||
-                    (card.id === "ubuntu" && distro.name === "LiWD"),
-                )?.name;
+                const installed = installedDistroForCard(
+                  card,
+                  assessment?.distros.map((distro) => distro.name) ?? [],
+                );
+                const installedName = installed?.name;
                 return (
                   <div className="distro-card-wrap" key={card.id}>
                   <button
@@ -661,8 +717,17 @@ function App() {
                     onClick={() => {
                       clearPasswords();
                       setShowLogin(false);
+                      if (installed && !installed.isCurrent) {
+                        setPendingReplace({
+                          card,
+                          installed,
+                          warned: false,
+                        });
+                        return;
+                      }
                       setSelectedDistroId(card.id);
                       setEnteringDistroName(installedName ?? null);
+                      setEnteringVersion(installed?.version ?? null);
                       setDistroChosen(true);
                     }}
                     type="button"
@@ -672,23 +737,27 @@ function App() {
                     <span>{card.version}</span>
                     {(card.available || installedName) && (
                       <small>
-                        {installedName
+                        {installed?.isCurrent
                           ? t("clickToEnter")
-                          : t("clickToInstall")}
+                          : installed
+                            ? t("olderVersionInstalled", {
+                                version: installed.version,
+                              })
+                            : t("clickToInstall")}
                       </small>
                     )}
                   </button>
-                  {installedName && (
+                  {installed && (
                     <button
                       aria-label={t("uninstall", {
-                        distro: `${card.name} ${card.version}`,
+                        distro: `${card.name} ${installed.version}`,
                       })}
                       className="distro-trash"
                       disabled={uninstalling}
                       onClick={() =>
                         setPendingUninstall({
-                          name: installedName,
-                          label: `${card.name} ${card.version}`,
+                          name: installed.name,
+                          label: `${card.name} ${installed.version}`,
                         })
                       }
                       type="button"
@@ -700,6 +769,103 @@ function App() {
                 );
               })}
             </div>
+            {pendingReplace && !pendingReplace.warned && (
+              <div className="modal-overlay" role="presentation">
+                <div aria-modal="true" className="modal-card" role="dialog">
+                  <h2>
+                    {t("olderVersionInstalled", {
+                      version: `${pendingReplace.card.name} ${pendingReplace.installed.version}`,
+                    })}
+                  </h2>
+                  <div className="modal-actions">
+                    <button
+                      className="secondary-button"
+                      onClick={() => setPendingReplace(null)}
+                      type="button"
+                    >
+                      {t("cancel")}
+                    </button>
+                    <button
+                      className="secondary-button"
+                      onClick={() =>
+                        setPendingReplace({ ...pendingReplace, warned: true })
+                      }
+                      type="button"
+                    >
+                      {t("replaceWithNewVersion", {
+                        distro: `${pendingReplace.card.name} ${pendingReplace.card.version}`,
+                      })}
+                    </button>
+                    <button
+                      className="primary-button"
+                      onClick={() => {
+                        setSelectedDistroId(pendingReplace.card.id);
+                        setEnteringDistroName(pendingReplace.installed.name);
+                        setEnteringVersion(pendingReplace.installed.version);
+                        setPendingReplace(null);
+                        setDistroChosen(true);
+                      }}
+                      type="button"
+                    >
+                      {t("enterOlderVersion", {
+                        distro: `${pendingReplace.card.name} ${pendingReplace.installed.version}`,
+                      })}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {pendingReplace && pendingReplace.warned && (
+              <div className="modal-overlay" role="presentation">
+                <div aria-modal="true" className="modal-card" role="dialog">
+                  <h2>
+                    {t("replaceTitle", {
+                      older: `${pendingReplace.card.name} ${pendingReplace.installed.version}`,
+                      newer: `${pendingReplace.card.name} ${pendingReplace.card.version}`,
+                    })}
+                  </h2>
+                  <p>
+                    {t("replaceWarning", {
+                      older: `${pendingReplace.card.name} ${pendingReplace.installed.version}`,
+                    })}
+                  </p>
+                  <div className="modal-actions">
+                    <button
+                      className="secondary-button"
+                      onClick={() => setPendingReplace(null)}
+                      type="button"
+                    >
+                      {t("cancel")}
+                    </button>
+                    <button
+                      className="secondary-button"
+                      onClick={() =>
+                        void openDistroHome(pendingReplace.installed.name)
+                      }
+                      type="button"
+                    >
+                      {t("openMyFiles")}
+                    </button>
+                    <button
+                      className="danger-button"
+                      onClick={() => {
+                        setReplacingName(pendingReplace.installed.name);
+                        setSelectedDistroId(pendingReplace.card.id);
+                        setEnteringDistroName(null);
+                        setEnteringVersion(null);
+                        setPendingReplace(null);
+                        setDistroChosen(true);
+                      }}
+                      type="button"
+                    >
+                      {t("confirmReplace", {
+                        older: `${pendingReplace.card.name} ${pendingReplace.installed.version}`,
+                      })}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
             {pendingUninstall && (
               <div className="modal-overlay" role="presentation">
                 <div
@@ -964,6 +1130,8 @@ function App() {
                       clearPasswords();
                       setShowLogin(false);
                       setEnteringDistroName(null);
+                      setEnteringVersion(null);
+                      setReplacingName(null);
                       setDistroChosen(false);
                     }}
                     type="button"
