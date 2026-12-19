@@ -17,26 +17,65 @@ jobs:
       matrix:
         include:
           - distro: ubuntu
+            asset-prefix: liwd-ubuntu-
             script: scripts/build-rootfs-ubuntu-docker.sh
           - distro: debian
+            asset-prefix: liwd-debian-
             script: scripts/build-rootfs-debian-docker.sh
           - distro: linux-mint
+            asset-prefix: liwd-mint-
             script: scripts/build-rootfs-mint-docker.sh
           - distro: kali
+            asset-prefix: liwd-kali-
             script: scripts/build-rootfs-kali-docker.sh
           - distro: fedora
+            asset-prefix: liwd-fedora-
             script: scripts/build-rootfs-fedora-docker.sh
           - distro: arch
+            asset-prefix: liwd-arch-
             script: scripts/build-rootfs-arch-docker.sh
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # Reuse the previous release rootfs when this distro build script
+      # did not change since the previous tag. Only a changed script
+      # (or a missing previous asset) builds a new rootfs.
+      - name: Reuse previous rootfs when unchanged
+        id: reuse
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          previous_tag="$(git tag --sort=-v:refname | grep -vx "${{ github.ref_name }}" | head -n 1)"
+          echo "Previous tag: ${previous_tag:-none}"
+          if [ -z "$previous_tag" ]; then
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git diff --quiet "$previous_tag" HEAD -- "${{ matrix.script }}"; then
+            echo "Build script changed since $previous_tag, building a new rootfs."
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p dist
+          if gh release download "$previous_tag" \
+              --pattern "${{ matrix.asset-prefix }}*" \
+              --dir dist; then
+            ls -lh dist
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Previous rootfs not found, building a new one."
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Free disk space
+        if: steps.reuse.outputs.reused != 'true'
         run: |
           df -h /
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
             /usr/local/share/boost /usr/local/lib/node_modules
           df -h /
       - name: Build rootfs
+        if: steps.reuse.outputs.reused != 'true'
         run: |
           chmod +x ${{ matrix.script }}
           ./${{ matrix.script }}

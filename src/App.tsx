@@ -712,7 +712,11 @@ function App() {
                 return (
                   <div className="distro-card-wrap" key={card.id}>
                   <button
-                    className="distro-card"
+                    className={
+                      installed && !installed.isCurrent
+                        ? "distro-card distro-card-older"
+                        : "distro-card"
+                    }
                     disabled={!card.available && !installedName}
                     onClick={() => {
                       clearPasswords();
@@ -735,18 +739,46 @@ function App() {
                     <img alt="" className="distro-logo" src={card.logo} />
                     <strong>{card.name}</strong>
                     <span>{card.version}</span>
-                    {(card.available || installedName) && (
-                      <small>
-                        {installed?.isCurrent
-                          ? t("clickToEnter")
-                          : installed
-                            ? t("olderVersionInstalled", {
-                                version: installed.version,
-                              })
+                    {(card.available || installedName) &&
+                      !(installed && !installed.isCurrent) && (
+                        <small>
+                          {installed?.isCurrent
+                            ? t("clickToEnter")
                             : t("clickToInstall")}
-                      </small>
-                    )}
+                        </small>
+                      )}
                   </button>
+                  {installed && !installed.isCurrent && (
+                    <div className="distro-card-actions">
+                      <button
+                        className="secondary-button"
+                        onClick={() => {
+                          clearPasswords();
+                          setShowLogin(false);
+                          setSelectedDistroId(card.id);
+                          setEnteringDistroName(installed.name);
+                          setEnteringVersion(installed.version);
+                          setDistroChosen(true);
+                        }}
+                        type="button"
+                      >
+                        {t("enterOlderVersion", {
+                          distro: `${card.name} ${installed.version}`,
+                        })}
+                      </button>
+                      <button
+                        className="primary-button"
+                        onClick={() =>
+                          setPendingReplace({ card, installed, warned: true })
+                        }
+                        type="button"
+                      >
+                        {t("replaceWithNewVersion", {
+                          distro: `${card.name} ${card.version}`,
+                        })}
+                      </button>
+                    </div>
+                  )}
                   {installed && (
                     <button
                       aria-label={t("uninstall", {

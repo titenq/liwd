@@ -93,8 +93,8 @@ const resources = {
       clickToEnter: "Click to enter",
       clickToInstall: "Click to install",
       olderVersionInstalled: "{{version}} installed",
-      enterOlderVersion: "Enter {{distro}}",
-      replaceWithNewVersion: "Replace with {{distro}}",
+      enterOlderVersion: "Continue with {{distro}}",
+      replaceWithNewVersion: "Update to {{distro}}",
       replaceTitle: "Replace {{older}} with {{newer}}?",
       replaceWarning:
         "Replacing permanently deletes {{older}}, its files, and the programs installed inside it. Save anything important first. This cannot be undone.",
@@ -195,8 +195,8 @@ const resources = {
       clickToEnter: "Clique para entrar",
       clickToInstall: "Clique para instalar",
       olderVersionInstalled: "{{version}} instalado",
-      enterOlderVersion: "Entrar no {{distro}}",
-      replaceWithNewVersion: "Substituir pelo {{distro}}",
+      enterOlderVersion: "Continuar com {{distro}}",
+      replaceWithNewVersion: "Atualizar para {{distro}}",
       replaceTitle: "Substituir o {{older}} pelo {{newer}}?",
       replaceWarning:
         "A substituição apaga permanentemente o {{older}}, seus arquivos e os programas instalados dentro dele. Salve o que for importante antes. Não é possível desfazer.",
@@ -297,8 +297,8 @@ const resources = {
       clickToEnter: "Haz clic para entrar",
       clickToInstall: "Haz clic para instalar",
       olderVersionInstalled: "{{version}} instalado",
-      enterOlderVersion: "Entrar en {{distro}}",
-      replaceWithNewVersion: "Reemplazar por {{distro}}",
+      enterOlderVersion: "Continuar con {{distro}}",
+      replaceWithNewVersion: "Actualizar a {{distro}}",
       replaceTitle: "¿Reemplazar {{older}} por {{newer}}?",
       replaceWarning:
         "El reemplazo elimina permanentemente {{older}}, sus archivos y los programas instalados en él. Guarda primero lo que sea importante. No se puede deshacer.",
