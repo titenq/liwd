@@ -46,6 +46,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Overwriting the same tag: reuse this release rootfs when the
+          # build script did not change since the last successful run
+          # of this same tag.
+          last_sha="$(gh api "repos/${{ github.repository }}/actions/runs?branch=${{ github.ref_name }}&status=success&per_page=10" --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }})][0].head_sha // empty")"
+          if [ -n "$last_sha" ] && git cat-file -e "$last_sha^{commit}" 2>/dev/null && git diff --quiet "$last_sha" HEAD -- "${{ matrix.script }}"; then
+            mkdir -p dist
+            if gh release download "${{ github.ref_name }}" \
+                --pattern "${{ matrix.asset-prefix }}*" \
+                --dir dist; then
+              ls -lh dist
+              echo "Reused rootfs from the current release."
+              echo "reused=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           previous_tag="$(git tag --sort=-v:refname | grep -vx "${{ github.ref_name }}" | head -n 1)"
           echo "Previous tag: ${previous_tag:-none}"
           if [ -z "$previous_tag" ]; then

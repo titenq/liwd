@@ -5,11 +5,16 @@
 ; also protects reinstalls and updates, where the old version may be
 ; uninstalled first and the user wants to keep the Linux systems.
 ;
-; In a silent uninstall there is nobody to answer the prompt, so the
-; default is to remove everything.
+; An update or reinstall runs this uninstaller with /UPDATE and must
+; never remove the Linux systems. A silent uninstall also keeps them:
+; deleting user systems requires an explicit Yes on the prompt.
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  MessageBox MB_YESNO|MB_ICONEXCLAMATION "Remove the LiWD Linux systems and all files inside them?$\n$\nChoose No if you are reinstalling or updating LiWD and want to keep your Linux files." /SD IDYES IDYES liwd_remove_data IDNO liwd_keep_data
+  ${If} $UpdateMode == 1
+    DetailPrint "Updating LiWD, keeping the Linux systems and application data."
+    Goto liwd_uninstall_done
+  ${EndIf}
+  MessageBox MB_YESNO|MB_ICONEXCLAMATION "Remove the LiWD Linux systems and all files inside them?$\n$\nChoose No if you are reinstalling or updating LiWD and want to keep your Linux files." /SD IDNO IDYES liwd_remove_data IDNO liwd_keep_data
 
   liwd_remove_data:
     DetailPrint "Removing the LiWD Linux systems..."
