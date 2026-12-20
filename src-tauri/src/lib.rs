@@ -25,6 +25,7 @@ pub fn run() {
             wsl::assess_wsl,
             wsl::convert_distro_to_v2,
             wsl::import_distro,
+            wsl::is_packaged,
             wsl::install_wsl2,
             wsl::open_distro_home,
             wsl::open_releases_page,

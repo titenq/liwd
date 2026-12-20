@@ -22,7 +22,7 @@ import {
   installWsl2,
   onInstallProgress,
   openDistroHome,
-  openReleasesPage,
+  isPackaged, openReleasesPage,
   setDefaultVersion2,
   uninstallDistro,
   windowsLanguages,
@@ -299,6 +299,9 @@ function App() {
     void getVersion()
       .then(async (version) => {
         setAppVersion(version);
+        if (await isPackaged().catch(() => false)) {
+          return;
+        }
         const latest = await fetchLatestVersion();
         if (latest && isNewerVersion(version, latest)) {
           setUpdateVersion(latest);

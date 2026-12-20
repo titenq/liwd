@@ -156,3 +156,15 @@ jobs:
               *) gh release upload "${{ github.ref_name }}" "$file" --clobber ;;
             esac
           done
+
+      - name: Pack Microsoft Store MSIX
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\pack-msix.ps1 `
+            -Exe "src-tauri\target\x86_64-pc-windows-msvc\release\LiWD.exe"
+      - name: Upload MSIX artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: liwd-msix
+          path: dist-msix/*.msix
+          if-no-files-found: error

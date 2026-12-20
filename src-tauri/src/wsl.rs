@@ -914,6 +914,34 @@ pub fn open_distro_home(
 
 /// Tauri command behind the update notice download button.
 ///
+/// True when LiWD runs as a packaged (Microsoft Store) app. The Store
+/// updates the app itself, so the GitHub update check must not run.
+#[tauri::command]
+pub fn is_packaged() -> bool {
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        // GetCurrentPackageFullName returns APPMODEL_ERROR_NO_PACKAGE
+        // (15700) for unpackaged processes and ERROR_INSUFFICIENT_BUFFER
+        // (122) when a package identity exists but the buffer is empty.
+        extern "system" {
+            fn GetCurrentPackageFullName(
+                package_full_name_length: *mut u32,
+                package_full_name: *mut u16,
+            ) -> i32;
+        }
+        let mut length: u32 = 0;
+        let result = unsafe {
+            GetCurrentPackageFullName(&mut length, std::ptr::null_mut())
+        };
+        result != 15700
+    }
+}
+
 /// Opens the fixed LiWD releases page in the default browser. The URL
 /// is not taken from the frontend.
 #[tauri::command]

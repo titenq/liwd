@@ -160,6 +160,10 @@ export function onInstallProgress(
 }
 
 /** Opens the LiWD releases page in the default browser. */
+export function isPackaged(): Promise<boolean> {
+  return invoke<boolean>("is_packaged");
+}
+
 export function openReleasesPage(): Promise<void> {
   return invoke<void>("open_releases_page");
 }
