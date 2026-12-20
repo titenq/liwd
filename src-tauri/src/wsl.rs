@@ -928,7 +928,7 @@ pub fn is_packaged() -> bool {
         // GetCurrentPackageFullName returns APPMODEL_ERROR_NO_PACKAGE
         // (15700) for unpackaged processes and ERROR_INSUFFICIENT_BUFFER
         // (122) when a package identity exists but the buffer is empty.
-        extern "system" {
+        unsafe extern "system" {
             fn GetCurrentPackageFullName(
                 package_full_name_length: *mut u32,
                 package_full_name: *mut u16,
