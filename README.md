@@ -22,7 +22,8 @@ Download the Windows installer:
 [LiWD_0.3.0_x64-setup.exe](https://github.com/titenq/liwd/releases/download/v0.3.0/LiWD_0.3.0_x64-setup.exe)
 
 Run it, pick your Linux, and follow the LiWD setup. All versions are on
-[GitHub Releases](https://github.com/titenq/liwd/releases).
+[GitHub Releases](https://github.com/titenq/liwd/releases). See the
+[Changelog](CHANGELOG.md) for what changed in each version.
 
 ## Distributions
 
@@ -212,7 +213,8 @@ example:
 
 Rootfs files are published as GitHub Release assets and downloaded by the
 app on demand; they are not bundled into the installer. The release
-workflow in `.github/workflows/release.yml` builds all six rootfs images,
+workflow in `.github/workflows/release.yml` builds only the rootfs images
+whose scripts changed, reuses the unchanged ones from the previous release,
 generates the distribution catalog, and builds the Windows installer.
 
 ## Project structure
@@ -244,6 +246,7 @@ liwd/
 │   └── windows/install-wsl2.ps1
 ├── assets/
 │   └── screenshots/        # README screenshots
+├── CHANGELOG.md            # version history
 ├── CONTRIBUTING.md         # contribution guidelines
 ├── LICENSE                 # license terms (MIT)
 └── IMPLEMENTATION_PLAN.md  # implementation plan (in Portuguese)
@@ -262,8 +265,6 @@ liwd/
 
 ## Known limitations
 
-- A clean test on a machine without WSL 2 still has to be completed,
-  including the UAC prompt, reboot, and setup resuming afterwards.
 - Uninstalling LiWD from Windows Programs asks whether to delete the
   installed Linux distributions and the files inside them. Answering yes
   removes every LiWD distribution and the app data.
