@@ -12,17 +12,15 @@ inside a single application window. No dual boot, and no virtual machine
 to install and configure: download LiWD, pick a distribution, and use a
 real Linux desktop inside your Windows.
 
-The installer is only 4.4 MB. Nothing is bundled in it: the distribution
-you choose is downloaded during installation, and the downloaded file is
-deleted after installing, so it does not take up disk space.
+Nothing is bundled in the app: the distribution you choose is downloaded
+during installation, and the downloaded file is deleted after installing,
+so it does not take up disk space.
 
 ## Download
 
-Download the Windows installer:
-[LiWD_0.3.0_x64-setup.exe](https://github.com/titenq/liwd/releases/download/v0.3.0/LiWD_0.3.0_x64-setup.exe)
+Microsoft Store: https://apps.microsoft.com/detail/9MTT9CRRLTGV
 
-Run it, pick your Linux, and follow the LiWD setup. All versions are on
-[GitHub Releases](https://github.com/titenq/liwd/releases). See the
+Install LiWD, pick your Linux, and follow the LiWD setup. See the
 [Changelog](CHANGELOG.md) for what changed in each version.
 
 ## Distributions
@@ -58,8 +56,9 @@ terminal. LiWD aims to make Linux approachable for everyone on Windows:
 
 - A real Linux desktop, with the standard desktop environment of each
   distribution, in a normal Windows window.
-- A tiny 4.4 MB installer. The distribution is downloaded on demand and
-  the downloaded file is deleted after installation.
+- A small app with no distribution bundled in it. The distribution is
+  downloaded on demand and the downloaded file is deleted after
+  installation.
 - Six distributions to choose from, and you can install several side by
   side.
 - Automatic detection and installation of WSL 2 when it is missing.
@@ -246,9 +245,11 @@ liwd/
 │   └── windows/install-wsl2.ps1
 ├── assets/
 │   └── screenshots/        # README screenshots
+├── README.md               # this file
 ├── CHANGELOG.md            # version history
+├── PRIVACY.md              # privacy policy
+├── LICENSE                 # MIT License
 ├── CONTRIBUTING.md         # contribution guidelines
-├── LICENSE                 # license terms (MIT)
 └── IMPLEMENTATION_PLAN.md  # implementation plan (in Portuguese)
 ```
 
@@ -265,11 +266,16 @@ liwd/
 
 ## Known limitations
 
-- Uninstalling LiWD from Windows Programs asks whether to delete the
-  installed Linux distributions and the files inside them. Answering yes
-  removes every LiWD distribution and the app data.
+- Uninstalling LiWD does not delete the installed Linux distributions or
+  the files inside them. To remove a distribution, use the trash button on
+  its card in LiWD before uninstalling the app.
 - Some applications may need their own language packages installed inside
   the distribution to match the selected language.
+
+## Releases
+
+All versions are on
+[GitHub Releases](https://github.com/titenq/liwd/releases).
 
 ## Contributing
 
