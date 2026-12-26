@@ -20,6 +20,10 @@ so it does not take up disk space.
 
 Microsoft Store: https://apps.microsoft.com/detail/9MTT9CRRLTGV
 
+<a href="https://apps.microsoft.com/detail/9MTT9CRRLTGV?mode=direct">
+  <img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft"/>
+</a>
+
 Install LiWD, pick your Linux, and follow the LiWD setup. See the
 [Changelog](CHANGELOG.md) for what changed in each version.
 
